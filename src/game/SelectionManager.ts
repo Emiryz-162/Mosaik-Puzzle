@@ -55,9 +55,7 @@ export class SelectionManager {
       this.board.refreshAccessibility();
 
       if (this.board.isCleared()) {
-        this.state = GameState.IDLE;
-        this.selected = [];
-        this.scene.events.emit('board:cleared');
+        this.finishBoardClear();
         return;
       }
 
@@ -85,5 +83,29 @@ export class SelectionManager {
 
   getState(): GameState {
     return this.state;
+  }
+
+  private finishBoardClear(): void {
+    const remaining = this.board.getRemainingTiles();
+    if (remaining.length === 0) {
+      this.state = GameState.IDLE;
+      this.selected = [];
+      this.scene.events.emit('board:cleared');
+      return;
+    }
+
+    let removedCount = 0;
+    const onLeftoverRemoved = () => {
+      removedCount++;
+      if (removedCount < remaining.length) return;
+
+      this.state = GameState.IDLE;
+      this.selected = [];
+      this.scene.events.emit('board:cleared');
+    };
+
+    for (const tile of remaining) {
+      tile.playRemoveAnim(onLeftoverRemoved);
+    }
   }
 }

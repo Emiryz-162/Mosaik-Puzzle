@@ -4,7 +4,7 @@ import {
   CANVAS_WIDTH, CANVAS_HEIGHT,
   TILE_STEP, TILE_SIZE, PYRAMID_LAYERS, PYRAMID_LAYER_SIZES,
   LAYER_SHADOW_X, LAYER_SHADOW_Y,
-  TILE_TYPES, PAIRS_PER_TYPE, REVEAL_DURATION,
+  TILE_TYPES, REVEAL_DURATION,
 } from '../config';
 
 export class Board {
@@ -125,16 +125,28 @@ export class Board {
   }
 
   isCleared(): boolean {
-    return this.tiles.every(layer => layer.every(t => t.isRemoved));
+    return this.getRemainingTiles().length <= 1;
+  }
+
+  getRemainingTiles(): Tile[] {
+    return this.tiles.flat().filter(tile => !tile.isRemoved);
   }
 
   private buildTypePool(): string[] {
+    const totalTiles = this.getTotalTileCount();
+    const pairCount = Math.floor(totalTiles / 2);
     const pool: string[] = [];
-    for (const type of TILE_TYPES) {
-      for (let i = 0; i < PAIRS_PER_TYPE * 2; i++) {
-        pool.push(type);
-      }
+
+    for (let i = 0; i < pairCount; i++) {
+      const type = TILE_TYPES[i % TILE_TYPES.length];
+      pool.push(type, type);
     }
+
+    if (totalTiles % 2 === 1) {
+      const extraType = TILE_TYPES[Math.floor(Math.random() * TILE_TYPES.length)];
+      pool.push(extraType);
+    }
+
     return this.shuffle(pool);
   }
 
@@ -159,5 +171,9 @@ export class Board {
     const bBottom = b.worldY + half;
 
     return aLeft < bRight && aRight > bLeft && aTop < bBottom && aBottom > bTop;
+  }
+
+  private getTotalTileCount(): number {
+    return PYRAMID_LAYER_SIZES.reduce((sum, size) => sum + size * size, 0);
   }
 }
