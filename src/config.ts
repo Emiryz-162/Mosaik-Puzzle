@@ -9,9 +9,9 @@ export const TILE_STEP = TILE_SIZE + TILE_GAP;
 export const LAYER_SHADOW_X = 10;
 export const LAYER_SHADOW_Y = 10;
 
-// Layer sizes top->bottom: 2x2, 3x3, 4x4
-// Total tiles: 4+9+16 = 29
-export const PYRAMID_LAYER_SIZES = [2, 3, 4];
+// Layer sizes top->bottom: 2x2, 3x3, 4x4, 5x5
+// Total tiles: 4+9+16+25 = 54
+export const PYRAMID_LAYER_SIZES = [2, 3, 4, 5];
 export const PYRAMID_LAYERS = PYRAMID_LAYER_SIZES.length;
 export const TILE_COLORS: Record<string, number> = {
   red: 0xe05555,

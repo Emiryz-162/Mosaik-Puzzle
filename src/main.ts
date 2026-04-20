@@ -6,9 +6,9 @@ new Phaser.Game({
   type: Phaser.AUTO,
   width: CANVAS_WIDTH,
   height: CANVAS_HEIGHT,
-  backgroundColor: '#1a1a2e',
+  backgroundColor: '#16213e',
   scene: [GameScene],
-  parent: document.body,
+  parent: 'game-root',
   scale: {
     mode: Phaser.Scale.FIT,
     autoCenter: Phaser.Scale.CENTER_BOTH,
