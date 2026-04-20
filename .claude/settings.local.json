@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm show *)",
+      "Bash(npm pack *)",
+      "Bash(node -e \"const P = require\\('/tmp/ph4check/node_modules/phaser/dist/phaser.js'\\); const keys = Object.keys\\(P\\); console.log\\('Keys:', keys.slice\\(0,40\\).join\\(', '\\)\\)\")",
+      "Read(//tmp/ph4check/node_modules/phaser/types/**)",
+      "Bash(npm install *)",
+      "Bash(npm run *)",
+      "Bash(curl -s http://localhost:3000)",
+      "mcp__Claude_Preview__preview_start",
+      "Bash(node -e \"const P = require\\('/tmp/ph4check/node_modules/phaser/dist/phaser.js'\\); const keys = Object.keys\\(P\\); console.log\\('EXPORTS:', keys.slice\\(0, 60\\).join\\(', '\\)\\)\")",
+      "Bash(pkill -f \"vite\")"
+    ]
+  }
+}

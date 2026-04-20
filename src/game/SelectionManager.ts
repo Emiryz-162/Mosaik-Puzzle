@@ -1,0 +1,89 @@
+import * as Phaser from 'phaser';
+import { Tile } from './Tile';
+import { Board } from './Board';
+import { GameState } from '../types';
+import { REVEAL_DURATION } from '../config';
+
+export class SelectionManager {
+  private scene: Phaser.Scene;
+  private board: Board;
+  private state: GameState = GameState.IDLE;
+  private selected: Tile[] = [];
+
+  constructor(scene: Phaser.Scene, board: Board) {
+    this.scene = scene;
+    this.board = board;
+  }
+
+  onTileClick(tile: Tile): void {
+    if (this.state !== GameState.IDLE && this.state !== GameState.SELECTING) return;
+    if (!this.board.isTileAccessible(tile)) return;
+    if (this.selected.includes(tile)) return;
+
+    tile.setSelected(true);
+    this.selected.push(tile);
+
+    if (this.selected.length === 1) {
+      this.state = GameState.SELECTING;
+    } else {
+      this.resolveSelection();
+    }
+  }
+
+  private resolveSelection(): void {
+    this.state = GameState.RESOLVING;
+    const [a, b] = this.selected;
+    this.board.revealTemporarily([a, b], () => {
+      if (a.type === b.type) {
+        this.handleMatch(a, b);
+        return;
+      }
+      this.handleNoMatch(a, b);
+    }, REVEAL_DURATION);
+  }
+
+  private handleMatch(a: Tile, b: Tile): void {
+    // 1. Find tiles that will be revealed before removing a & b
+    const revealCandidates = this.board.getRevealCandidates(a, b);
+
+    // 2. Remove matched tiles
+    let removedCount = 0;
+    const onTileRemoved = () => {
+      removedCount++;
+      if (removedCount < 2) return;
+
+      this.board.refreshAccessibility();
+
+      if (this.board.isCleared()) {
+        this.state = GameState.IDLE;
+        this.selected = [];
+        this.scene.events.emit('board:cleared');
+        return;
+      }
+
+      // 3. Memory reveal flash
+      this.state = GameState.REVEALING;
+      this.board.revealTemporarily(revealCandidates, () => {
+        this.state = GameState.IDLE;
+        this.selected = [];
+        this.scene.events.emit('match:complete');
+      });
+    };
+
+    a.playRemoveAnim(onTileRemoved);
+    b.playRemoveAnim(onTileRemoved);
+  }
+
+  private handleNoMatch(a: Tile, b: Tile): void {
+    this.state = GameState.HIDING;
+    a.setSelected(false);
+    b.setSelected(false);
+    this.selected = [];
+    this.state = GameState.IDLE;
+    this.scene.events.emit('mismatch:reset');
+  }
+
+  getState(): GameState {
+    return this.state;
+  }
+}
