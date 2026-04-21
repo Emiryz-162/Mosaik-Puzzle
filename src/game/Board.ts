@@ -53,6 +53,7 @@ export class Board {
     }
 
     this.refreshAccessibility();
+    this.ensurePlayableState();
   }
 
   // A tile is accessible only if no upper tile overlaps it at all.
@@ -80,6 +81,32 @@ export class Board {
         }
       }
     }
+  }
+
+  ensurePlayableState(): boolean {
+    if (this.isCleared()) return false;
+
+    this.refreshAccessibility();
+    if (this.hasAccessiblePair()) return false;
+
+    const plannedPairs = this.generatePlayablePairs();
+    if (plannedPairs.length > 0) {
+      const pairTypes = this.buildPairTypePlan(plannedPairs.length);
+      for (let i = 0; i < plannedPairs.length; i++) {
+        const [a, b] = plannedPairs[i];
+        const type = pairTypes[i];
+        a.setType(type);
+        b.setType(type);
+      }
+      this.refreshAccessibility();
+      return true;
+    }
+
+    const forced = this.forceImmediatePair();
+    if (forced) {
+      this.refreshAccessibility();
+    }
+    return forced;
   }
 
   // Find blocked tiles that become accessible after matchedA/matchedB removal.
@@ -123,6 +150,135 @@ export class Board {
 
   isCleared(): boolean {
     return this.tiles.every(layer => layer.every(tile => tile.isRemoved));
+  }
+
+  private hasAccessiblePair(): boolean {
+    const seenTypes = new Set<string>();
+    for (const tile of this.getActiveTiles()) {
+      if (!this.isTileAccessible(tile)) continue;
+      if (seenTypes.has(tile.type)) return true;
+      seenTypes.add(tile.type);
+    }
+    return false;
+  }
+
+  private forceImmediatePair(): boolean {
+    const accessibleTiles = this.getActiveTiles().filter(tile => this.isTileAccessible(tile));
+    if (accessibleTiles.length < 2) return false;
+
+    const shuffled = this.shuffle(accessibleTiles.slice());
+    const [first, second] = shuffled;
+    const forcedType = TILE_TYPES[Math.floor(Math.random() * TILE_TYPES.length)];
+    first.setType(forcedType);
+    second.setType(forcedType);
+    return true;
+  }
+
+  private generatePlayablePairs(maxAttempts: number = 128): Array<[Tile, Tile]> {
+    const activeTiles = this.getActiveTiles();
+    if (activeTiles.length === 0) return [];
+    if (activeTiles.length % 2 !== 0) return [];
+
+    const tileById = new Map<number, Tile>(activeTiles.map(tile => [tile.id, tile]));
+    const activeIds = activeTiles.map(tile => tile.id);
+    const blockers = this.buildBlockerMap(activeTiles);
+
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      const remaining = new Set<number>(activeIds);
+      const pairIds: Array<[number, number]> = [];
+
+      while (remaining.size > 0) {
+        const accessibleIds = this.getAccessibleIdsFromRemaining(remaining, blockers);
+        if (accessibleIds.length < 2) break;
+
+        const [firstId, secondId] = this.pickPairForPlan(accessibleIds, tileById);
+        remaining.delete(firstId);
+        remaining.delete(secondId);
+        pairIds.push([firstId, secondId]);
+      }
+
+      if (pairIds.length * 2 !== activeIds.length) continue;
+
+      return pairIds.map(([a, b]) => [tileById.get(a)!, tileById.get(b)!]);
+    }
+
+    return [];
+  }
+
+  private pickPairForPlan(accessibleIds: number[], tileById: Map<number, Tile>): [number, number] {
+    const ordered = accessibleIds.slice().sort((a, b) => {
+      const tileA = tileById.get(a)!;
+      const tileB = tileById.get(b)!;
+      if (tileA.layer !== tileB.layer) return tileA.layer - tileB.layer;
+      return a - b;
+    });
+
+    const poolSize = Math.min(6, ordered.length);
+    const candidatePool = ordered.slice(0, poolSize);
+    const firstId = candidatePool[Math.floor(Math.random() * candidatePool.length)];
+
+    const secondCandidates = candidatePool.filter(id => id !== firstId);
+    const fallback = ordered.filter(id => id !== firstId);
+    const secondPool = secondCandidates.length > 0 ? secondCandidates : fallback;
+    const secondId = secondPool[Math.floor(Math.random() * secondPool.length)];
+
+    return [firstId, secondId];
+  }
+
+  private getAccessibleIdsFromRemaining(remaining: Set<number>, blockers: Map<number, Set<number>>): number[] {
+    const accessibleIds: number[] = [];
+
+    for (const tileId of remaining) {
+      const tileBlockers = blockers.get(tileId);
+      if (!tileBlockers || tileBlockers.size === 0) {
+        accessibleIds.push(tileId);
+        continue;
+      }
+
+      let blocked = false;
+      for (const blockerId of tileBlockers) {
+        if (remaining.has(blockerId)) {
+          blocked = true;
+          break;
+        }
+      }
+
+      if (!blocked) accessibleIds.push(tileId);
+    }
+
+    return accessibleIds;
+  }
+
+  private buildBlockerMap(activeTiles: Tile[]): Map<number, Set<number>> {
+    const blockers = new Map<number, Set<number>>();
+    for (const tile of activeTiles) {
+      blockers.set(tile.id, new Set<number>());
+    }
+
+    for (const lower of activeTiles) {
+      const lowerBlockers = blockers.get(lower.id)!;
+      for (const upper of activeTiles) {
+        if (upper.id === lower.id) continue;
+        if (upper.layer >= lower.layer) continue;
+        if (this.overlaps(upper, lower)) {
+          lowerBlockers.add(upper.id);
+        }
+      }
+    }
+
+    return blockers;
+  }
+
+  private buildPairTypePlan(pairCount: number): string[] {
+    const pairTypes: string[] = [];
+    for (let i = 0; i < pairCount; i++) {
+      pairTypes.push(TILE_TYPES[i % TILE_TYPES.length]);
+    }
+    return this.shuffle(pairTypes);
+  }
+
+  private getActiveTiles(): Tile[] {
+    return this.tiles.flat().filter(tile => !tile.isRemoved);
   }
 
   private buildTypePool(): string[] {

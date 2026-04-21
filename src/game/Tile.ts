@@ -15,7 +15,7 @@ export class Tile implements ITileData {
   isRemoved: boolean = false;
   isRevealed: boolean = false;
   private isAccessible: boolean = false;
-  private readonly baseColor: number;
+  private baseColor: number;
 
   private rect: Phaser.GameObjects.Rectangle;
   private border: Phaser.GameObjects.Rectangle;
@@ -61,6 +61,15 @@ export class Tile implements ITileData {
 
   setSelected(selected: boolean): void {
     this.border.setAlpha(selected ? 1 : 0);
+  }
+
+  setType(type: string): void {
+    const color = TILE_COLORS[type];
+    if (color === undefined) return;
+
+    this.type = type;
+    this.baseColor = color;
+    this.updateVisualState();
   }
 
   // Brief flash for memory reveal

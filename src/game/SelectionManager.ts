@@ -16,6 +16,11 @@ export class SelectionManager {
   }
 
   onTileClick(tile: Tile): void {
+    if (this.state === GameState.IDLE && this.selected.length === 0) {
+      const rebalanced = this.board.ensurePlayableState();
+      if (rebalanced) this.scene.events.emit('board:rebalanced');
+    }
+
     if (this.state !== GameState.IDLE && this.state !== GameState.SELECTING) return;
     if (!this.board.isTileAccessible(tile)) return;
     if (this.selected.includes(tile)) return;
@@ -66,6 +71,8 @@ export class SelectionManager {
       this.board.revealTemporarily(revealCandidates, () => {
         this.state = GameState.IDLE;
         this.selected = [];
+        const rebalanced = this.board.ensurePlayableState();
+        if (rebalanced) this.scene.events.emit('board:rebalanced');
         this.scene.events.emit('match:complete');
       });
     };
@@ -80,6 +87,8 @@ export class SelectionManager {
     b.setSelected(false);
     this.selected = [];
     this.state = GameState.IDLE;
+    const rebalanced = this.board.ensurePlayableState();
+    if (rebalanced) this.scene.events.emit('board:rebalanced');
     this.scene.events.emit('mismatch:reset');
   }
 
