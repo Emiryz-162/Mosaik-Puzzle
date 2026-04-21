@@ -2,7 +2,7 @@ import * as Phaser from 'phaser';
 import {
   TILE_SIZE, ACCESSIBLE_ALPHA,
   COLOR_SELECTED_BORDER, MATCH_ANIM_DURATION,
-  PYRAMID_LAYERS, COLOR_ACCESSIBLE_TILE,
+  PYRAMID_LAYERS, COLOR_ACCESSIBLE_TILE, SELECTED_BORDER_WIDTH,
 } from '../config';
 import type { ITileData } from '../types';
 
@@ -64,7 +64,7 @@ export class Tile implements ITileData {
 
     this.border = scene.add.rectangle(worldX, worldY, TILE_SIZE, TILE_SIZE * FACE_SQUASH_Y, 0x000000, 0);
     this.border.setDepth(depthBase + 6);
-    this.border.setStrokeStyle(2, COLOR_SELECTED_BORDER, 1);
+    this.border.setStrokeStyle(SELECTED_BORDER_WIDTH, COLOR_SELECTED_BORDER, 1);
     this.border.setAlpha(0);
 
     this.hitArea = scene.add.rectangle(worldX, worldY, TILE_SIZE, TILE_SIZE * FACE_SQUASH_Y, 0x000000, 0);
@@ -90,7 +90,6 @@ export class Tile implements ITileData {
     const topY = worldY - thickness / 2;
 
     const frameWidth = Math.max(1, borderWidth);
-    const selectWidth = Math.max(2, Math.round(size * 0.05));
 
     this.sideBottom.setPosition(topX, topY + faceHeight / 2 + thickness / 2);
     this.sideBottom.setSize(size, thickness);
@@ -117,7 +116,7 @@ export class Tile implements ITileData {
     this.border.setPosition(topX, topY);
     this.border.setSize(size, faceHeight);
     this.border.setDisplaySize(size, faceHeight);
-    this.border.setStrokeStyle(selectWidth, COLOR_SELECTED_BORDER, 1);
+    this.border.setStrokeStyle(SELECTED_BORDER_WIDTH, COLOR_SELECTED_BORDER, 1);
 
     this.hitArea.setPosition(topX, topY);
     this.hitArea.setSize(size, faceHeight);
