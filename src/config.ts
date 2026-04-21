@@ -28,6 +28,6 @@ export const MATCH_ANIM_DURATION = 250; // ms for remove animation
 
 export const COLOR_SELECTED_BORDER = 0xb8b8b8;
 export const COLOR_COVERED_OVERLAY = 0x000000;
-export const COVERED_ALPHA = 0.45; // covered tiles appear darker
+export const COVERED_ALPHA = 0.58; // covered tiles appear darker
 export const ACCESSIBLE_ALPHA = 1.0;
 export const SELECTED_BORDER_WIDTH = 1;

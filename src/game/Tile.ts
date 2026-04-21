@@ -3,6 +3,7 @@ import {
   TILE_SIZE, ACCESSIBLE_ALPHA,
   COLOR_SELECTED_BORDER, MATCH_ANIM_DURATION,
   PYRAMID_LAYERS, COLOR_ACCESSIBLE_TILE, SELECTED_BORDER_WIDTH,
+  COLOR_COVERED_OVERLAY, COVERED_ALPHA,
 } from '../config';
 import type { ITileData } from '../types';
 
@@ -26,6 +27,7 @@ export class Tile implements ITileData {
   private showRightExtrusion: boolean = false;
 
   private sprite: Phaser.GameObjects.Image;
+  private coveredOverlay: Phaser.GameObjects.Rectangle;
   private whitePlate: Phaser.GameObjects.Rectangle;
   private frame: Phaser.GameObjects.Rectangle;
   private sideBottom: Phaser.GameObjects.Rectangle;
@@ -53,6 +55,10 @@ export class Tile implements ITileData {
     this.sprite = scene.add.image(worldX, worldY, this.type);
     this.sprite.setDepth(depthBase + 3);
     this.sprite.setDisplaySize(TILE_SIZE, TILE_SIZE * FACE_SQUASH_Y);
+
+    this.coveredOverlay = scene.add.rectangle(worldX, worldY, TILE_SIZE, TILE_SIZE * FACE_SQUASH_Y, COLOR_COVERED_OVERLAY);
+    this.coveredOverlay.setDepth(depthBase + 3.5);
+    this.coveredOverlay.setAlpha(0);
 
     this.whitePlate = scene.add.rectangle(worldX, worldY, TILE_SIZE, TILE_SIZE * FACE_SQUASH_Y, COLOR_ACCESSIBLE_TILE);
     this.whitePlate.setDepth(depthBase + 4);
@@ -103,6 +109,10 @@ export class Tile implements ITileData {
 
     this.sprite.setPosition(topX, topY);
     this.sprite.setDisplaySize(size, faceHeight);
+
+    this.coveredOverlay.setPosition(topX, topY);
+    this.coveredOverlay.setSize(size, faceHeight);
+    this.coveredOverlay.setDisplaySize(size, faceHeight);
 
     this.whitePlate.setPosition(topX, topY);
     this.whitePlate.setSize(size, faceHeight);
@@ -171,7 +181,7 @@ export class Tile implements ITileData {
     this.hitArea.disableInteractive();
     this.border.setAlpha(0);
     this.scene.tweens.add({
-      targets: [this.sprite, this.whitePlate, this.frame, this.sideBottom, this.sideRight, this.border],
+      targets: [this.sprite, this.coveredOverlay, this.whitePlate, this.frame, this.sideBottom, this.sideRight, this.border],
       alpha: 0,
       scaleX: 0.5,
       scaleY: 0.5,
@@ -179,6 +189,7 @@ export class Tile implements ITileData {
       ease: 'Power2',
       onComplete: () => {
         this.sprite.destroy();
+        this.coveredOverlay.destroy();
         this.whitePlate.destroy();
         this.frame.destroy();
         this.sideBottom.destroy();
@@ -197,6 +208,7 @@ export class Tile implements ITileData {
 
   destroy(): void {
     this.sprite.destroy();
+    this.coveredOverlay.destroy();
     this.whitePlate.destroy();
     this.frame.destroy();
     this.sideBottom.destroy();
@@ -211,17 +223,20 @@ export class Tile implements ITileData {
 
     if (this.isRevealed) {
       this.sprite.setAlpha(ACCESSIBLE_ALPHA);
+      this.coveredOverlay.setAlpha(0);
       this.whitePlate.setAlpha(0);
       return;
     }
 
     if (this.isAccessible) {
       this.sprite.setAlpha(0);
+      this.coveredOverlay.setAlpha(0);
       this.whitePlate.setAlpha(1);
       return;
     }
 
     this.sprite.setAlpha(ACCESSIBLE_ALPHA);
+    this.coveredOverlay.setAlpha(COVERED_ALPHA);
     this.whitePlate.setAlpha(0);
   }
 }
