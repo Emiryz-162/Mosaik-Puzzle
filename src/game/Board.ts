@@ -89,6 +89,7 @@ export class Board {
         }
       }
     }
+    this.refreshExtrusionVisibility();
   }
 
   ensurePlayableState(): boolean {
@@ -168,7 +169,7 @@ export class Board {
     const availableHeight = Math.max(160, this.viewHeight - verticalPadding * 2);
     const rawStep = Math.min(availableWidth / maxLayerSize, availableHeight / maxLayerSize);
     const normalizedStep = Math.max(24, Math.floor(rawStep));
-    const gap = Math.max(2, Math.min(10, Math.round(normalizedStep * 0.07)));
+    const gap = 0;
     const size = Math.max(18, normalizedStep - gap);
     const borderWidth = Math.max(2, Math.round(size * 0.05));
 
@@ -192,6 +193,28 @@ export class Board {
         tile.setLayout(worldX, worldY, this.tileSize, borderWidth);
       }
     }
+  }
+
+  private refreshExtrusionVisibility(): void {
+    for (let layerIndex = 0; layerIndex < this.tiles.length; layerIndex++) {
+      const layer = this.tiles[layerIndex];
+      for (const tile of layer) {
+        if (tile.isRemoved) continue;
+
+        const hasBottomNeighbor = this.hasTileAt(layerIndex, tile.gridX, tile.gridY + 1);
+        const hasRightNeighbor = this.hasTileAt(layerIndex, tile.gridX + 1, tile.gridY);
+        tile.setExtrusionVisibility(!hasBottomNeighbor, !hasRightNeighbor);
+      }
+    }
+  }
+
+  private hasTileAt(layerIndex: number, gridX: number, gridY: number): boolean {
+    const layer = this.tiles[layerIndex] ?? [];
+    return layer.some(tile =>
+      !tile.isRemoved &&
+      tile.gridX === gridX &&
+      tile.gridY === gridY
+    );
   }
 
   private hasAccessiblePair(): boolean {

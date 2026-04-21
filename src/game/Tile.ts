@@ -1,10 +1,14 @@
 import * as Phaser from 'phaser';
 import {
   TILE_SIZE, ACCESSIBLE_ALPHA,
-  COLOR_SELECTED_BORDER, SELECTED_BORDER_WIDTH, MATCH_ANIM_DURATION,
+  COLOR_SELECTED_BORDER, MATCH_ANIM_DURATION,
   PYRAMID_LAYERS, COLOR_ACCESSIBLE_TILE,
 } from '../config';
 import type { ITileData } from '../types';
+
+const FACE_SQUASH_Y = 1;
+const THICKNESS_RATIO = 0.12;
+const MIN_THICKNESS = 2;
 
 export class Tile implements ITileData {
   id: number;
@@ -16,9 +20,14 @@ export class Tile implements ITileData {
   isRevealed: boolean = false;
   private isAccessible: boolean = false;
   private currentSize: number = TILE_SIZE;
+  private showBottomExtrusion: boolean = true;
+  private showRightExtrusion: boolean = true;
 
   private sprite: Phaser.GameObjects.Image;
   private whitePlate: Phaser.GameObjects.Rectangle;
+  private frame: Phaser.GameObjects.Rectangle;
+  private sideBottom: Phaser.GameObjects.Rectangle;
+  private sideRight: Phaser.GameObjects.Rectangle;
   private border: Phaser.GameObjects.Rectangle;
   private hitArea: Phaser.GameObjects.Rectangle;
   private scene: Phaser.Scene;
@@ -31,30 +40,36 @@ export class Tile implements ITileData {
     this.gridX = data.gridX;
     this.gridY = data.gridY;
 
-    const depthBase = (PYRAMID_LAYERS - 1 - this.layer) * 10;
+    const depthBase = (PYRAMID_LAYERS - 1 - this.layer) * 20;
+
+    this.sideBottom = scene.add.rectangle(worldX, worldY, TILE_SIZE, MIN_THICKNESS, 0x8d8d8d);
+    this.sideBottom.setDepth(depthBase + 1);
+
+    this.sideRight = scene.add.rectangle(worldX, worldY, MIN_THICKNESS, TILE_SIZE, 0x686868);
+    this.sideRight.setDepth(depthBase + 2);
 
     this.sprite = scene.add.image(worldX, worldY, this.type);
-    this.sprite.setDepth(depthBase + 1);
-    this.sprite.setDisplaySize(TILE_SIZE, TILE_SIZE);
+    this.sprite.setDepth(depthBase + 3);
+    this.sprite.setDisplaySize(TILE_SIZE, TILE_SIZE * FACE_SQUASH_Y);
 
-    this.whitePlate = scene.add.rectangle(worldX, worldY, TILE_SIZE, TILE_SIZE, COLOR_ACCESSIBLE_TILE);
-    this.whitePlate.setDepth(depthBase + 2);
+    this.whitePlate = scene.add.rectangle(worldX, worldY, TILE_SIZE, TILE_SIZE * FACE_SQUASH_Y, COLOR_ACCESSIBLE_TILE);
+    this.whitePlate.setDepth(depthBase + 4);
     this.whitePlate.setAlpha(0);
 
-    this.border = scene.add.rectangle(
-      worldX,
-      worldY,
-      TILE_SIZE + SELECTED_BORDER_WIDTH * 2,
-      TILE_SIZE + SELECTED_BORDER_WIDTH * 2,
-      COLOR_SELECTED_BORDER
-    );
-    this.border.setDepth(depthBase + 3);
+    this.frame = scene.add.rectangle(worldX, worldY, TILE_SIZE, TILE_SIZE * FACE_SQUASH_Y, 0x000000, 0);
+    this.frame.setDepth(depthBase + 5);
+    this.frame.setStrokeStyle(2, 0x111111, 1);
+
+    this.border = scene.add.rectangle(worldX, worldY, TILE_SIZE, TILE_SIZE * FACE_SQUASH_Y, 0x000000, 0);
+    this.border.setDepth(depthBase + 6);
+    this.border.setStrokeStyle(2, COLOR_SELECTED_BORDER, 1);
     this.border.setAlpha(0);
 
-    this.hitArea = scene.add.rectangle(worldX, worldY, TILE_SIZE, TILE_SIZE, 0x000000, 0);
-    this.hitArea.setDepth(depthBase + 4);
+    this.hitArea = scene.add.rectangle(worldX, worldY, TILE_SIZE, TILE_SIZE * FACE_SQUASH_Y, 0x000000, 0);
+    this.hitArea.setDepth(depthBase + 7);
     this.hitArea.setInteractive({ useHandCursor: true });
 
+    this.setLayout(worldX, worldY, TILE_SIZE, 2);
     this.setAccessible(false);
   }
 
@@ -67,21 +82,48 @@ export class Tile implements ITileData {
 
     this.currentSize = size;
 
-    this.sprite.setPosition(worldX, worldY);
-    this.sprite.setDisplaySize(size, size);
+    const thickness = Math.max(MIN_THICKNESS, Math.round(size * THICKNESS_RATIO));
+    const faceHeight = Math.max(14, Math.round(size * FACE_SQUASH_Y));
+    const topX = worldX;
+    const topY = worldY - thickness / 2;
 
-    this.whitePlate.setPosition(worldX, worldY);
-    this.whitePlate.setSize(size, size);
-    this.whitePlate.setDisplaySize(size, size);
+    const frameWidth = 1;
+    const selectWidth = Math.max(2, Math.round(size * 0.05));
 
-    const borderSize = size + borderWidth * 2;
-    this.border.setPosition(worldX, worldY);
-    this.border.setSize(borderSize, borderSize);
-    this.border.setDisplaySize(borderSize, borderSize);
+    this.sideBottom.setPosition(topX, topY + faceHeight / 2 + thickness / 2);
+    this.sideBottom.setSize(size, thickness);
+    this.sideBottom.setDisplaySize(size, thickness);
 
-    this.hitArea.setPosition(worldX, worldY);
-    this.hitArea.setSize(size, size);
-    this.hitArea.setDisplaySize(size, size);
+    this.sideRight.setPosition(topX + size / 2 - thickness / 2, topY + thickness / 2);
+    this.sideRight.setSize(thickness, faceHeight + thickness);
+    this.sideRight.setDisplaySize(thickness, faceHeight + thickness);
+
+    this.sprite.setPosition(topX, topY);
+    this.sprite.setDisplaySize(size, faceHeight);
+
+    this.whitePlate.setPosition(topX, topY);
+    this.whitePlate.setSize(size, faceHeight);
+    this.whitePlate.setDisplaySize(size, faceHeight);
+
+    this.frame.setPosition(topX, topY);
+    this.frame.setSize(size, faceHeight);
+    this.frame.setDisplaySize(size, faceHeight);
+    this.frame.setStrokeStyle(frameWidth, 0x111111, 1);
+
+    this.border.setPosition(topX, topY);
+    this.border.setSize(size, faceHeight);
+    this.border.setDisplaySize(size, faceHeight);
+    this.border.setStrokeStyle(selectWidth, COLOR_SELECTED_BORDER, 1);
+
+    this.hitArea.setPosition(topX, topY);
+    this.hitArea.setSize(size, faceHeight);
+    this.hitArea.setDisplaySize(size, faceHeight);
+  }
+
+  setExtrusionVisibility(showBottom: boolean, showRight: boolean): void {
+    this.showBottomExtrusion = showBottom;
+    this.showRightExtrusion = showRight;
+    this.updateVisualState();
   }
 
   setAccessible(accessible: boolean): void {
@@ -126,7 +168,7 @@ export class Tile implements ITileData {
     this.hitArea.disableInteractive();
     this.border.setAlpha(0);
     this.scene.tweens.add({
-      targets: [this.sprite, this.whitePlate, this.border],
+      targets: [this.sprite, this.whitePlate, this.frame, this.sideBottom, this.sideRight, this.border],
       alpha: 0,
       scaleX: 0.5,
       scaleY: 0.5,
@@ -135,6 +177,9 @@ export class Tile implements ITileData {
       onComplete: () => {
         this.sprite.destroy();
         this.whitePlate.destroy();
+        this.frame.destroy();
+        this.sideBottom.destroy();
+        this.sideRight.destroy();
         this.border.destroy();
         this.hitArea.destroy();
         this.isRemoved = true;
@@ -150,11 +195,17 @@ export class Tile implements ITileData {
   destroy(): void {
     this.sprite.destroy();
     this.whitePlate.destroy();
+    this.frame.destroy();
+    this.sideBottom.destroy();
+    this.sideRight.destroy();
     this.border.destroy();
     this.hitArea.destroy();
   }
 
   private updateVisualState(): void {
+    this.sideBottom.setAlpha(this.showBottomExtrusion ? ACCESSIBLE_ALPHA : 0);
+    this.sideRight.setAlpha(this.showRightExtrusion ? ACCESSIBLE_ALPHA : 0);
+
     if (this.isRevealed) {
       this.sprite.setAlpha(ACCESSIBLE_ALPHA);
       this.whitePlate.setAlpha(0);
