@@ -77,8 +77,12 @@ export class SelectionManager {
       });
     };
 
-    a.playRemoveAnim(onTileRemoved);
-    b.playRemoveAnim(onTileRemoved);
+    const onTileRemoveStart = () => {
+      this.board.refreshExposedFaces();
+    };
+
+    a.playRemoveAnim(onTileRemoved, onTileRemoveStart);
+    b.playRemoveAnim(onTileRemoved, onTileRemoveStart);
   }
 
   private handleNoMatch(a: Tile, b: Tile): void {

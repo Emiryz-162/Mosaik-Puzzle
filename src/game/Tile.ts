@@ -21,6 +21,7 @@ export class Tile implements ITileData {
   gridY: number;
   isRemoved: boolean = false;
   isRevealed: boolean = false;
+  isRemoving: boolean = false;
   private isAccessible: boolean = false;
   private currentSize: number = TILE_SIZE;
   private showBottomExtrusion: boolean = true;
@@ -177,9 +178,17 @@ export class Tile implements ITileData {
     });
   }
 
-  playRemoveAnim(onComplete: () => void): void {
+  playRemoveAnim(onComplete: () => void, onStart?: () => void): void {
+    if (this.isRemoved || this.isRemoving || !this.sprite.active) {
+      onComplete();
+      return;
+    }
+
+    this.isRemoving = true;
     this.hitArea.disableInteractive();
     this.border.setAlpha(0);
+    onStart?.();
+
     this.scene.tweens.add({
       targets: [this.sprite, this.coveredOverlay, this.whitePlate, this.frame, this.sideBottom, this.sideRight, this.border],
       alpha: 0,
@@ -196,6 +205,7 @@ export class Tile implements ITileData {
         this.sideRight.destroy();
         this.border.destroy();
         this.hitArea.destroy();
+        this.isRemoving = false;
         this.isRemoved = true;
         onComplete();
       },

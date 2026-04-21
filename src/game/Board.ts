@@ -84,11 +84,15 @@ export class Board {
   refreshAccessibility(): void {
     for (const layer of this.tiles) {
       for (const tile of layer) {
-        if (!tile.isRemoved) {
+        if (!tile.isRemoved && !tile.isRemoving) {
           tile.setAccessible(this.isTileAccessible(tile));
         }
       }
     }
+    this.refreshExtrusionVisibility();
+  }
+
+  refreshExposedFaces(): void {
     this.refreshExtrusionVisibility();
   }
 
@@ -211,6 +215,7 @@ export class Board {
     const layer = this.tiles[layerIndex] ?? [];
     return layer.some(tile =>
       !tile.isRemoved &&
+      !tile.isRemoving &&
       tile.gridX === gridX &&
       tile.gridY === gridY
     );
