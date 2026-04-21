@@ -5,6 +5,7 @@ import {
   PYRAMID_LAYERS, COLOR_ACCESSIBLE_TILE, SELECTED_BORDER_WIDTH,
   COLOR_COVERED_OVERLAY, COVERED_ALPHA,
   COLOR_MATCH_CONFIRM_BORDER,
+  WHITE_BARRIER_APPEAR_DURATION,
 } from '../config';
 import type { ITileData } from '../types';
 
@@ -13,6 +14,7 @@ const THICKNESS_RATIO = 0.12;
 const MIN_THICKNESS = 2;
 const SIDE_FILL_COLOR = 0x8d8d8d;
 const FRAME_COLOR = 0x111111;
+const WHITE_BARRIER_ANIM_START_ALPHA = 0.35;
 
 export class Tile implements ITileData {
   id: number;
@@ -39,6 +41,10 @@ export class Tile implements ITileData {
   private scene: Phaser.Scene;
   private wrongShakeTween?: Phaser.Tweens.Tween;
   private matchConfirmTween?: Phaser.Tweens.Tween;
+  private whitePlateTween?: Phaser.Tweens.Tween;
+  private coveredOverlayTween?: Phaser.Tweens.Tween;
+  private whiteBarrierVisible: boolean = false;
+  private coveredOverlayVisible: boolean = false;
 
   constructor(scene: Phaser.Scene, data: Omit<ITileData, 'isRemoved' | 'isRevealed'>, worldX: number, worldY: number) {
     this.scene = scene;
@@ -269,6 +275,10 @@ export class Tile implements ITileData {
     this.wrongShakeTween = undefined;
     this.matchConfirmTween?.remove();
     this.matchConfirmTween = undefined;
+    this.whitePlateTween?.remove();
+    this.whitePlateTween = undefined;
+    this.coveredOverlayTween?.remove();
+    this.coveredOverlayTween = undefined;
     this.hitArea.disableInteractive();
     this.border.setAlpha(0);
     onStart?.();
@@ -305,6 +315,10 @@ export class Tile implements ITileData {
     this.wrongShakeTween = undefined;
     this.matchConfirmTween?.remove();
     this.matchConfirmTween = undefined;
+    this.whitePlateTween?.remove();
+    this.whitePlateTween = undefined;
+    this.coveredOverlayTween?.remove();
+    this.coveredOverlayTween = undefined;
     this.sprite.destroy();
     this.coveredOverlay.destroy();
     this.whitePlate.destroy();
@@ -321,20 +335,77 @@ export class Tile implements ITileData {
 
     if (this.isRevealed) {
       this.sprite.setAlpha(ACCESSIBLE_ALPHA);
-      this.coveredOverlay.setAlpha(0);
-      this.whitePlate.setAlpha(0);
+      this.setCoveredOverlayVisible(false, true);
+      this.setWhiteBarrierVisible(false, false);
       return;
     }
 
     if (this.isAccessible) {
       this.sprite.setAlpha(0);
-      this.coveredOverlay.setAlpha(0);
-      this.whitePlate.setAlpha(1);
+      this.setCoveredOverlayVisible(false, false);
+      this.setWhiteBarrierVisible(true, true);
       return;
     }
 
     this.sprite.setAlpha(ACCESSIBLE_ALPHA);
-    this.coveredOverlay.setAlpha(COVERED_ALPHA);
-    this.whitePlate.setAlpha(0);
+    this.setCoveredOverlayVisible(true, false);
+    this.setWhiteBarrierVisible(false, false);
+  }
+
+  private setWhiteBarrierVisible(visible: boolean, animateIn: boolean): void {
+    if (this.whiteBarrierVisible === visible) return;
+
+    this.whiteBarrierVisible = visible;
+    this.whitePlateTween?.remove();
+    this.whitePlateTween = undefined;
+
+    if (!visible) {
+      this.whitePlate.setAlpha(0);
+      return;
+    }
+
+    if (!animateIn) {
+      this.whitePlate.setAlpha(1);
+      return;
+    }
+
+    this.whitePlate.setAlpha(WHITE_BARRIER_ANIM_START_ALPHA);
+    this.whitePlateTween = this.scene.tweens.add({
+      targets: this.whitePlate,
+      alpha: 1,
+      duration: WHITE_BARRIER_APPEAR_DURATION,
+      ease: 'Sine.easeOut',
+      onComplete: () => {
+        this.whitePlateTween = undefined;
+      },
+    });
+  }
+
+  private setCoveredOverlayVisible(visible: boolean, animateOut: boolean): void {
+    if (this.coveredOverlayVisible === visible) return;
+
+    this.coveredOverlayVisible = visible;
+    this.coveredOverlayTween?.remove();
+    this.coveredOverlayTween = undefined;
+
+    if (visible) {
+      this.coveredOverlay.setAlpha(COVERED_ALPHA);
+      return;
+    }
+
+    if (!animateOut) {
+      this.coveredOverlay.setAlpha(0);
+      return;
+    }
+
+    this.coveredOverlayTween = this.scene.tweens.add({
+      targets: this.coveredOverlay,
+      alpha: 0,
+      duration: WHITE_BARRIER_APPEAR_DURATION,
+      ease: 'Sine.easeOut',
+      onComplete: () => {
+        this.coveredOverlayTween = undefined;
+      },
+    });
   }
 }

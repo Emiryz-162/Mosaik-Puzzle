@@ -15,7 +15,7 @@ type SettingsRowUI = {
 export class GameScene extends Phaser.Scene {
   private board!: Board;
   private selectionManager!: SelectionManager;
-  private background!: Phaser.GameObjects.Rectangle;
+  private background!: Phaser.GameObjects.Image;
   private moveCount: number = 0;
   private moveText!: Phaser.GameObjects.Text;
   private settingsButtonBg!: Phaser.GameObjects.Rectangle;
@@ -44,6 +44,10 @@ export class GameScene extends Phaser.Scene {
         this.load.image(type, `/assets/tiles/mosaik/${type}.png`);
       }
     }
+
+    if (!this.textures.exists('game_background')) {
+      this.load.image('game_background', '/assets/backgrounds/Gemini_Generated_Image_oajmzxoajmzxoajm.png');
+    }
   }
 
   create(): void {
@@ -53,7 +57,8 @@ export class GameScene extends Phaser.Scene {
     this.settingsOpen = false;
 
     const { width, height } = this.scale.gameSize;
-    this.background = this.add.rectangle(width / 2, height / 2, width, height, 0x16213e).setDepth(-100);
+    this.background = this.add.image(width / 2, height / 2, 'game_background').setDepth(-100);
+    this.background.setScrollFactor(0);
 
     this.board = new Board(this, (tile) => this.selectionManager.onTileClick(tile));
     this.selectionManager = new SelectionManager(this, this.board);
@@ -241,9 +246,7 @@ export class GameScene extends Phaser.Scene {
 
   private layout(width: number, height: number): void {
     this.cameras.main.setViewport(0, 0, width, height);
-    this.background.setPosition(width / 2, height / 2);
-    this.background.setSize(width, height);
-    this.background.setDisplaySize(width, height);
+    this.layoutBackground(width, height);
 
     const pad = Phaser.Math.Clamp(Math.round(Math.min(width, height) * 0.03), 12, 24);
 
@@ -301,5 +304,16 @@ export class GameScene extends Phaser.Scene {
       row.toggleText.setPosition(toggleX, y);
       row.toggleText.setFontSize(`${Phaser.Math.Clamp(Math.round(toggleHeight * 0.45), 14, 20)}px`);
     }
+  }
+
+  private layoutBackground(width: number, height: number): void {
+    this.background.setPosition(width / 2, height / 2);
+
+    const frame = this.background.frame;
+    const sourceWidth = frame.realWidth || frame.width;
+    const sourceHeight = frame.realHeight || frame.height;
+    const coverScale = Math.max(width / sourceWidth, height / sourceHeight);
+
+    this.background.setScale(coverScale);
   }
 }
