@@ -23,10 +23,10 @@ const BOTTOM_THICKNESS_RATIO = 0.11;
 const RIGHT_THICKNESS_RATIO = 0.08;
 const MIN_THICKNESS = 2;
 const FACE_FILL_COLOR = 0xf6f1e8;
-const SIDE_FILL_COLOR = 0xb8b0a4;
+const SIDE_FILL_COLOR = 0x8b8173;
 const SIDE_FILL_COLOR_ACCESSIBLE = 0xddd5c9;
 const FRAME_COLOR = 0x171717;
-const WHITE_BARRIER_ANIM_START_ALPHA = 0.35;
+const WHITE_BARRIER_ANIM_START_ALPHA = 0;
 
 export class Tile implements ITileData {
   id: number;
@@ -63,8 +63,10 @@ export class Tile implements ITileData {
   private matchConfirmTween?: Phaser.Tweens.Tween;
   private whitePlateTween?: Phaser.Tweens.Tween;
   private coveredOverlayTween?: Phaser.Tweens.Tween;
+  private spriteFadeTween?: Phaser.Tweens.Tween;
   private whiteBarrierVisible: boolean = false;
   private coveredOverlayVisible: boolean = false;
+  private iconVisible: boolean = true;
 
   constructor(scene: Phaser.Scene, data: Omit<ITileData, 'isRemoved' | 'isRevealed'>, worldX: number, worldY: number) {
     this.scene = scene;
@@ -337,6 +339,8 @@ export class Tile implements ITileData {
     this.whitePlateTween = undefined;
     this.coveredOverlayTween?.remove();
     this.coveredOverlayTween = undefined;
+    this.spriteFadeTween?.remove();
+    this.spriteFadeTween = undefined;
     this.hitArea.disableInteractive();
     this.border.setAlpha(0);
     onStart?.();
@@ -389,6 +393,8 @@ export class Tile implements ITileData {
     this.whitePlateTween = undefined;
     this.coveredOverlayTween?.remove();
     this.coveredOverlayTween = undefined;
+    this.spriteFadeTween?.remove();
+    this.spriteFadeTween = undefined;
     this.sideBottom.destroy();
     this.sideRight.destroy();
     this.sideJoinCover.destroy();
@@ -426,22 +432,50 @@ export class Tile implements ITileData {
     this.faceBase.setAlpha(ACCESSIBLE_ALPHA);
 
     if (this.isRevealed) {
-      this.sprite.setAlpha(ACCESSIBLE_ALPHA);
+      this.setIconVisible(true, false);
       this.setCoveredOverlayVisible(false, true);
       this.setWhiteBarrierVisible(false, false);
       return;
     }
 
     if (this.isAccessible) {
-      this.sprite.setAlpha(0);
-      this.setCoveredOverlayVisible(false, false);
+      this.setIconVisible(false, true);
+      this.setCoveredOverlayVisible(false, true);
       this.setWhiteBarrierVisible(true, true);
       return;
     }
 
-    this.sprite.setAlpha(ACCESSIBLE_ALPHA);
+    this.setIconVisible(true, false);
     this.setCoveredOverlayVisible(true, false);
     this.setWhiteBarrierVisible(false, false);
+  }
+
+  private setIconVisible(visible: boolean, animateOut: boolean): void {
+    if (this.iconVisible === visible) return;
+
+    this.iconVisible = visible;
+    this.spriteFadeTween?.remove();
+    this.spriteFadeTween = undefined;
+
+    if (visible) {
+      this.sprite.setAlpha(ACCESSIBLE_ALPHA);
+      return;
+    }
+
+    if (!animateOut) {
+      this.sprite.setAlpha(0);
+      return;
+    }
+
+    this.spriteFadeTween = this.scene.tweens.add({
+      targets: this.sprite,
+      alpha: 0,
+      duration: WHITE_BARRIER_APPEAR_DURATION,
+      ease: 'Sine.easeOut',
+      onComplete: () => {
+        this.spriteFadeTween = undefined;
+      },
+    });
   }
 
   private setWhiteBarrierVisible(visible: boolean, animateIn: boolean): void {

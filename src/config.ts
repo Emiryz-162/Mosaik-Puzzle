@@ -28,7 +28,7 @@ export const TILE_TYPES = [
 ];
 
 export const COLOR_ACCESSIBLE_TILE = 0xffffff;
-export const WHITE_BARRIER_APPEAR_DURATION = 120; // ms fade-in for accessible white barrier
+export const WHITE_BARRIER_APPEAR_DURATION = 260; // ms fade transitions for accessible state
 export const REVEAL_DURATION = 500; // ms for temporary color peek
 export const MATCH_CONFIRM_DURATION = 120; // ms for match confirmation pop
 export const MATCH_ANIM_DURATION = 250; // ms for remove animation
