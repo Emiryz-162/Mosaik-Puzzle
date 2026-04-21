@@ -22,6 +22,7 @@ export class GameScene extends Phaser.Scene {
 
   create(): void {
     (window as any).gameScene = this;
+    this.cameras.main.roundPixels = true;
 
     const { width, height } = this.scale.gameSize;
     this.background = this.add.rectangle(width / 2, height / 2, width, height, 0x16213e).setDepth(-100);
