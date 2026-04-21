@@ -4,6 +4,7 @@ import {
   COLOR_SELECTED_BORDER, MATCH_ANIM_DURATION,
   PYRAMID_LAYERS, COLOR_ACCESSIBLE_TILE, SELECTED_BORDER_WIDTH,
   COLOR_COVERED_OVERLAY, COVERED_ALPHA,
+  COLOR_MATCH_CONFIRM_BORDER,
 } from '../config';
 import type { ITileData } from '../types';
 
@@ -37,6 +38,7 @@ export class Tile implements ITileData {
   private hitArea: Phaser.GameObjects.Rectangle;
   private scene: Phaser.Scene;
   private wrongShakeTween?: Phaser.Tweens.Tween;
+  private matchConfirmTween?: Phaser.Tweens.Tween;
 
   constructor(scene: Phaser.Scene, data: Omit<ITileData, 'isRemoved' | 'isRevealed'>, worldX: number, worldY: number) {
     this.scene = scene;
@@ -213,6 +215,49 @@ export class Tile implements ITileData {
     });
   }
 
+  playMatchConfirmPop(duration: number, onComplete: () => void): void {
+    if (this.isRemoved || this.isRemoving || !this.sprite.active) {
+      onComplete();
+      return;
+    }
+
+    this.wrongShakeTween?.remove();
+    this.wrongShakeTween = undefined;
+    this.matchConfirmTween?.remove();
+
+    const targets = [
+      this.sprite,
+      this.coveredOverlay,
+      this.whitePlate,
+      this.frame,
+      this.sideBottom,
+      this.sideRight,
+      this.border,
+    ];
+    const popScale = 1.08;
+    const popDuration = Math.max(70, Math.round(duration * 0.52));
+
+    this.border.setAlpha(1);
+    this.border.setStrokeStyle(SELECTED_BORDER_WIDTH, COLOR_MATCH_CONFIRM_BORDER, 1);
+
+    this.matchConfirmTween = this.scene.tweens.add({
+      targets,
+      scaleX: `*=${popScale}`,
+      scaleY: `*=${popScale}`,
+      yoyo: true,
+      repeat: 0,
+      duration: popDuration,
+      ease: 'Sine.easeOut',
+      onComplete: () => {
+        this.matchConfirmTween = undefined;
+        if (!this.isRemoved && this.sprite.active) {
+          this.border.setStrokeStyle(SELECTED_BORDER_WIDTH, COLOR_SELECTED_BORDER, 1);
+        }
+        onComplete();
+      },
+    });
+  }
+
   playRemoveAnim(onComplete: () => void, onStart?: () => void): void {
     if (this.isRemoved || this.isRemoving || !this.sprite.active) {
       onComplete();
@@ -222,6 +267,8 @@ export class Tile implements ITileData {
     this.isRemoving = true;
     this.wrongShakeTween?.remove();
     this.wrongShakeTween = undefined;
+    this.matchConfirmTween?.remove();
+    this.matchConfirmTween = undefined;
     this.hitArea.disableInteractive();
     this.border.setAlpha(0);
     onStart?.();
@@ -256,6 +303,8 @@ export class Tile implements ITileData {
   destroy(): void {
     this.wrongShakeTween?.remove();
     this.wrongShakeTween = undefined;
+    this.matchConfirmTween?.remove();
+    this.matchConfirmTween = undefined;
     this.sprite.destroy();
     this.coveredOverlay.destroy();
     this.whitePlate.destroy();

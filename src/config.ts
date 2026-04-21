@@ -24,9 +24,11 @@ export const TILE_TYPES = [
 
 export const COLOR_ACCESSIBLE_TILE = 0xffffff;
 export const REVEAL_DURATION = 500; // ms for temporary color peek
+export const MATCH_CONFIRM_DURATION = 120; // ms for match confirmation pop
 export const MATCH_ANIM_DURATION = 250; // ms for remove animation
 
 export const COLOR_SELECTED_BORDER = 0xb8b8b8;
+export const COLOR_MATCH_CONFIRM_BORDER = 0x9ddc7f;
 export const COLOR_COVERED_OVERLAY = 0x000000;
 export const COVERED_ALPHA = 0.58; // covered tiles appear darker
 export const ACCESSIBLE_ALPHA = 1.0;
