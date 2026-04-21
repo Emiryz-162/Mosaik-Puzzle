@@ -202,8 +202,7 @@ export class Board {
         if (tile.isRemoved) continue;
 
         const hasBottomNeighbor = this.hasTileAt(layerIndex, tile.gridX, tile.gridY + 1);
-        const hasRightNeighbor = this.hasTileAt(layerIndex, tile.gridX + 1, tile.gridY);
-        tile.setExtrusionVisibility(!hasBottomNeighbor, !hasRightNeighbor);
+        tile.setExtrusionVisibility(!hasBottomNeighbor, false);
       }
     }
   }

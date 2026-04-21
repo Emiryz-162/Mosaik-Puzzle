@@ -9,6 +9,8 @@ import type { ITileData } from '../types';
 const FACE_SQUASH_Y = 1;
 const THICKNESS_RATIO = 0.12;
 const MIN_THICKNESS = 2;
+const SIDE_FILL_COLOR = 0x8d8d8d;
+const FRAME_COLOR = 0x111111;
 
 export class Tile implements ITileData {
   id: number;
@@ -21,7 +23,7 @@ export class Tile implements ITileData {
   private isAccessible: boolean = false;
   private currentSize: number = TILE_SIZE;
   private showBottomExtrusion: boolean = true;
-  private showRightExtrusion: boolean = true;
+  private showRightExtrusion: boolean = false;
 
   private sprite: Phaser.GameObjects.Image;
   private whitePlate: Phaser.GameObjects.Rectangle;
@@ -42,10 +44,10 @@ export class Tile implements ITileData {
 
     const depthBase = (PYRAMID_LAYERS - 1 - this.layer) * 20;
 
-    this.sideBottom = scene.add.rectangle(worldX, worldY, TILE_SIZE, MIN_THICKNESS, 0x8d8d8d);
+    this.sideBottom = scene.add.rectangle(worldX, worldY, TILE_SIZE, MIN_THICKNESS, SIDE_FILL_COLOR);
     this.sideBottom.setDepth(depthBase + 1);
 
-    this.sideRight = scene.add.rectangle(worldX, worldY, MIN_THICKNESS, TILE_SIZE, 0x686868);
+    this.sideRight = scene.add.rectangle(worldX, worldY, MIN_THICKNESS, TILE_SIZE, SIDE_FILL_COLOR);
     this.sideRight.setDepth(depthBase + 2);
 
     this.sprite = scene.add.image(worldX, worldY, this.type);
@@ -58,7 +60,7 @@ export class Tile implements ITileData {
 
     this.frame = scene.add.rectangle(worldX, worldY, TILE_SIZE, TILE_SIZE * FACE_SQUASH_Y, 0x000000, 0);
     this.frame.setDepth(depthBase + 5);
-    this.frame.setStrokeStyle(2, 0x111111, 1);
+    this.frame.setStrokeStyle(2, FRAME_COLOR, 1);
 
     this.border = scene.add.rectangle(worldX, worldY, TILE_SIZE, TILE_SIZE * FACE_SQUASH_Y, 0x000000, 0);
     this.border.setDepth(depthBase + 6);
@@ -87,16 +89,18 @@ export class Tile implements ITileData {
     const topX = worldX;
     const topY = worldY - thickness / 2;
 
-    const frameWidth = 1;
+    const frameWidth = Math.max(1, borderWidth);
     const selectWidth = Math.max(2, Math.round(size * 0.05));
 
     this.sideBottom.setPosition(topX, topY + faceHeight / 2 + thickness / 2);
     this.sideBottom.setSize(size, thickness);
     this.sideBottom.setDisplaySize(size, thickness);
+    this.sideBottom.setStrokeStyle(frameWidth, FRAME_COLOR, 1);
 
-    this.sideRight.setPosition(topX + size / 2 - thickness / 2, topY + thickness / 2);
-    this.sideRight.setSize(thickness, faceHeight + thickness);
-    this.sideRight.setDisplaySize(thickness, faceHeight + thickness);
+    this.sideRight.setPosition(topX + size / 2 + thickness / 2, topY);
+    this.sideRight.setSize(thickness, faceHeight);
+    this.sideRight.setDisplaySize(thickness, faceHeight);
+    this.sideRight.setStrokeStyle(frameWidth, FRAME_COLOR, 1);
 
     this.sprite.setPosition(topX, topY);
     this.sprite.setDisplaySize(size, faceHeight);
@@ -108,7 +112,7 @@ export class Tile implements ITileData {
     this.frame.setPosition(topX, topY);
     this.frame.setSize(size, faceHeight);
     this.frame.setDisplaySize(size, faceHeight);
-    this.frame.setStrokeStyle(frameWidth, 0x111111, 1);
+    this.frame.setStrokeStyle(frameWidth, FRAME_COLOR, 1);
 
     this.border.setPosition(topX, topY);
     this.border.setSize(size, faceHeight);
