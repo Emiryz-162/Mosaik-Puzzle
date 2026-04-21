@@ -1,6 +1,6 @@
 import * as Phaser from 'phaser';
 import {
-  TILE_SIZE, TILE_COLORS, ACCESSIBLE_ALPHA, COVERED_ALPHA,
+  TILE_SIZE, ACCESSIBLE_ALPHA,
   COLOR_SELECTED_BORDER, SELECTED_BORDER_WIDTH, MATCH_ANIM_DURATION,
   PYRAMID_LAYERS, COLOR_ACCESSIBLE_TILE,
 } from '../config';
@@ -15,10 +15,12 @@ export class Tile implements ITileData {
   isRemoved: boolean = false;
   isRevealed: boolean = false;
   private isAccessible: boolean = false;
-  private baseColor: number;
+  private currentSize: number = TILE_SIZE;
 
-  private rect: Phaser.GameObjects.Rectangle;
+  private sprite: Phaser.GameObjects.Image;
+  private whitePlate: Phaser.GameObjects.Rectangle;
   private border: Phaser.GameObjects.Rectangle;
+  private hitArea: Phaser.GameObjects.Rectangle;
   private scene: Phaser.Scene;
 
   constructor(scene: Phaser.Scene, data: Omit<ITileData, 'isRemoved' | 'isRevealed'>, worldX: number, worldY: number) {
@@ -29,34 +31,65 @@ export class Tile implements ITileData {
     this.gridX = data.gridX;
     this.gridY = data.gridY;
 
-    const color = TILE_COLORS[this.type];
-    this.baseColor = color;
-    // Layer 0 (top) must render ON TOP → highest depth value
-    const depth = PYRAMID_LAYERS - 1 - this.layer;
+    const depthBase = (PYRAMID_LAYERS - 1 - this.layer) * 10;
 
-    // Selection border (hidden by default)
-    this.border = scene.add.rectangle(worldX, worldY, TILE_SIZE + SELECTED_BORDER_WIDTH * 2, TILE_SIZE + SELECTED_BORDER_WIDTH * 2, COLOR_SELECTED_BORDER);
-    this.border.setDepth(depth);
+    this.sprite = scene.add.image(worldX, worldY, this.type);
+    this.sprite.setDepth(depthBase + 1);
+    this.sprite.setDisplaySize(TILE_SIZE, TILE_SIZE);
+
+    this.whitePlate = scene.add.rectangle(worldX, worldY, TILE_SIZE, TILE_SIZE, COLOR_ACCESSIBLE_TILE);
+    this.whitePlate.setDepth(depthBase + 2);
+    this.whitePlate.setAlpha(0);
+
+    this.border = scene.add.rectangle(
+      worldX,
+      worldY,
+      TILE_SIZE + SELECTED_BORDER_WIDTH * 2,
+      TILE_SIZE + SELECTED_BORDER_WIDTH * 2,
+      COLOR_SELECTED_BORDER
+    );
+    this.border.setDepth(depthBase + 3);
     this.border.setAlpha(0);
 
-    // Main tile body
-    this.rect = scene.add.rectangle(worldX, worldY, TILE_SIZE, TILE_SIZE, color);
-    this.rect.setDepth(depth);
-    this.rect.setInteractive({ useHandCursor: true });
+    this.hitArea = scene.add.rectangle(worldX, worldY, TILE_SIZE, TILE_SIZE, 0x000000, 0);
+    this.hitArea.setDepth(depthBase + 4);
+    this.hitArea.setInteractive({ useHandCursor: true });
 
-    this.setAccessible(false); // covered by default until Board resolves
+    this.setAccessible(false);
   }
 
-  get worldX(): number { return this.rect.x; }
-  get worldY(): number { return this.rect.y; }
+  get worldX(): number { return this.sprite.x; }
+  get worldY(): number { return this.sprite.y; }
+  get size(): number { return this.currentSize; }
 
-  // Called by Board when coverage state changes
+  setLayout(worldX: number, worldY: number, size: number, borderWidth: number): void {
+    if (this.isRemoved || !this.sprite.active) return;
+
+    this.currentSize = size;
+
+    this.sprite.setPosition(worldX, worldY);
+    this.sprite.setDisplaySize(size, size);
+
+    this.whitePlate.setPosition(worldX, worldY);
+    this.whitePlate.setSize(size, size);
+    this.whitePlate.setDisplaySize(size, size);
+
+    const borderSize = size + borderWidth * 2;
+    this.border.setPosition(worldX, worldY);
+    this.border.setSize(borderSize, borderSize);
+    this.border.setDisplaySize(borderSize, borderSize);
+
+    this.hitArea.setPosition(worldX, worldY);
+    this.hitArea.setSize(size, size);
+    this.hitArea.setDisplaySize(size, size);
+  }
+
   setAccessible(accessible: boolean): void {
     this.isAccessible = accessible;
     this.updateVisualState();
     if (!accessible) this.border.setAlpha(0);
-    if (!accessible) this.rect.disableInteractive();
-    else this.rect.setInteractive({ useHandCursor: true });
+    if (!accessible) this.hitArea.disableInteractive();
+    else this.hitArea.setInteractive({ useHandCursor: true });
   }
 
   setSelected(selected: boolean): void {
@@ -64,17 +97,13 @@ export class Tile implements ITileData {
   }
 
   setType(type: string): void {
-    const color = TILE_COLORS[type];
-    if (color === undefined) return;
-
     this.type = type;
-    this.baseColor = color;
+    this.sprite.setTexture(type);
     this.updateVisualState();
   }
 
-  // Brief flash for memory reveal
   flashReveal(duration: number, onComplete: () => void): void {
-    if (this.isRemoved || !this.rect.active) {
+    if (this.isRemoved || !this.sprite.active) {
       onComplete();
       return;
     }
@@ -83,7 +112,7 @@ export class Tile implements ITileData {
     this.updateVisualState();
 
     this.scene.time.delayedCall(duration, () => {
-      if (this.isRemoved || !this.rect.active) {
+      if (this.isRemoved || !this.sprite.active) {
         onComplete();
         return;
       }
@@ -93,20 +122,21 @@ export class Tile implements ITileData {
     });
   }
 
-  // Animate removal (scale + fade)
   playRemoveAnim(onComplete: () => void): void {
-    this.rect.disableInteractive();
+    this.hitArea.disableInteractive();
     this.border.setAlpha(0);
     this.scene.tweens.add({
-      targets: [this.rect, this.border],
+      targets: [this.sprite, this.whitePlate, this.border],
       alpha: 0,
       scaleX: 0.5,
       scaleY: 0.5,
       duration: MATCH_ANIM_DURATION,
       ease: 'Power2',
       onComplete: () => {
-        this.rect.destroy();
+        this.sprite.destroy();
+        this.whitePlate.destroy();
         this.border.destroy();
+        this.hitArea.destroy();
         this.isRemoved = true;
         onComplete();
       },
@@ -114,28 +144,30 @@ export class Tile implements ITileData {
   }
 
   on(event: string, fn: (pointer: Phaser.Input.Pointer) => void): void {
-    this.rect.on(event, fn);
+    this.hitArea.on(event, fn);
   }
 
   destroy(): void {
-    this.rect.destroy();
+    this.sprite.destroy();
+    this.whitePlate.destroy();
     this.border.destroy();
+    this.hitArea.destroy();
   }
 
   private updateVisualState(): void {
     if (this.isRevealed) {
-      this.rect.setFillStyle(this.baseColor);
-      this.rect.setAlpha(ACCESSIBLE_ALPHA);
+      this.sprite.setAlpha(ACCESSIBLE_ALPHA);
+      this.whitePlate.setAlpha(0);
       return;
     }
 
     if (this.isAccessible) {
-      this.rect.setFillStyle(COLOR_ACCESSIBLE_TILE);
-      this.rect.setAlpha(ACCESSIBLE_ALPHA);
+      this.sprite.setAlpha(0);
+      this.whitePlate.setAlpha(1);
       return;
     }
 
-    this.rect.setFillStyle(this.baseColor);
-    this.rect.setAlpha(COVERED_ALPHA);
+    this.sprite.setAlpha(ACCESSIBLE_ALPHA);
+    this.whitePlate.setAlpha(0);
   }
 }

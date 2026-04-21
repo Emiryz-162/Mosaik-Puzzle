@@ -2,7 +2,7 @@ import * as Phaser from 'phaser';
 import { Tile } from './Tile';
 import {
   CANVAS_WIDTH, CANVAS_HEIGHT,
-  TILE_STEP, TILE_SIZE, PYRAMID_LAYERS, PYRAMID_LAYER_SIZES,
+  TILE_SIZE, TILE_GAP, PYRAMID_LAYERS, PYRAMID_LAYER_SIZES,
   TILE_TYPES, REVEAL_DURATION,
 } from '../config';
 
@@ -11,13 +11,21 @@ export class Board {
   // tiles[layer][index] - layer 0 = top (smallest), layer N-1 = bottom (widest)
   tiles: Tile[][] = [];
   private onTileClick: (tile: Tile) => void;
+  private viewWidth: number = CANVAS_WIDTH;
+  private viewHeight: number = CANVAS_HEIGHT;
+  private tileSize: number = TILE_SIZE;
+  private tileGap: number = TILE_GAP;
+  private tileStep: number = TILE_SIZE + TILE_GAP;
 
   constructor(scene: Phaser.Scene, onTileClick: (tile: Tile) => void) {
     this.scene = scene;
     this.onTileClick = onTileClick;
   }
 
-  build(): void {
+  build(viewWidth: number = CANVAS_WIDTH, viewHeight: number = CANVAS_HEIGHT): void {
+    this.viewWidth = viewWidth;
+    this.viewHeight = viewHeight;
+
     const typePool = this.buildTypePool();
     let idCounter = 0;
 
@@ -25,24 +33,16 @@ export class Board {
       const layerTiles: Tile[] = [];
       const size = PYRAMID_LAYER_SIZES[L];
 
-      // Every layer is centered exactly on the same board midpoint.
-      const layerPixelSpan = size * TILE_STEP;
-      const startX = CANVAS_WIDTH / 2 - layerPixelSpan / 2 + TILE_STEP / 2;
-      const startY = CANVAS_HEIGHT / 2 - layerPixelSpan / 2 + TILE_STEP / 2;
-
       for (let gy = 0; gy < size; gy++) {
         for (let gx = 0; gx < size; gx++) {
-          const worldX = startX + gx * TILE_STEP;
-          const worldY = startY + gy * TILE_STEP;
           const type = typePool[idCounter % typePool.length];
-
           const tile = new Tile(this.scene, {
             id: idCounter++,
             type,
             layer: L,
             gridX: gx,
             gridY: gy,
-          }, worldX, worldY);
+          }, 0, 0);
 
           tile.on('pointerdown', () => this.onTileClick(tile));
           layerTiles.push(tile);
@@ -52,8 +52,16 @@ export class Board {
       this.tiles.push(layerTiles);
     }
 
+    this.layoutTiles();
     this.refreshAccessibility();
     this.ensurePlayableState();
+  }
+
+  resize(viewWidth: number, viewHeight: number): void {
+    this.viewWidth = viewWidth;
+    this.viewHeight = viewHeight;
+    this.layoutTiles();
+    this.refreshAccessibility();
   }
 
   // A tile is accessible only if no upper tile overlaps it at all.
@@ -150,6 +158,40 @@ export class Board {
 
   isCleared(): boolean {
     return this.tiles.every(layer => layer.every(tile => tile.isRemoved));
+  }
+
+  private layoutTiles(): void {
+    const maxLayerSize = Math.max(...PYRAMID_LAYER_SIZES);
+    const horizontalPadding = Math.max(16, this.viewWidth * 0.06);
+    const verticalPadding = Math.max(20, this.viewHeight * 0.12);
+    const availableWidth = Math.max(160, this.viewWidth - horizontalPadding * 2);
+    const availableHeight = Math.max(160, this.viewHeight - verticalPadding * 2);
+    const rawStep = Math.min(availableWidth / maxLayerSize, availableHeight / maxLayerSize);
+    const normalizedStep = Math.max(24, Math.floor(rawStep));
+    const gap = Math.max(2, Math.min(10, Math.round(normalizedStep * 0.07)));
+    const size = Math.max(18, normalizedStep - gap);
+    const borderWidth = Math.max(2, Math.round(size * 0.05));
+
+    this.tileGap = gap;
+    this.tileSize = size;
+    this.tileStep = size + gap;
+
+    const boardCenterX = this.viewWidth / 2;
+    const boardCenterY = this.viewHeight / 2;
+
+    for (let L = 0; L < PYRAMID_LAYERS; L++) {
+      const sizeInTiles = PYRAMID_LAYER_SIZES[L];
+      const layerTiles = this.tiles[L] ?? [];
+      const layerPixelSpan = sizeInTiles * this.tileStep;
+      const startX = boardCenterX - layerPixelSpan / 2 + this.tileStep / 2;
+      const startY = boardCenterY - layerPixelSpan / 2 + this.tileStep / 2;
+
+      for (const tile of layerTiles) {
+        const worldX = startX + tile.gridX * this.tileStep;
+        const worldY = startY + tile.gridY * this.tileStep;
+        tile.setLayout(worldX, worldY, this.tileSize, borderWidth);
+      }
+    }
   }
 
   private hasAccessiblePair(): boolean {
@@ -303,16 +345,18 @@ export class Board {
   }
 
   private overlaps(a: Tile, b: Tile): boolean {
-    const half = TILE_SIZE / 2;
-    const aLeft = a.worldX - half;
-    const aRight = a.worldX + half;
-    const aTop = a.worldY - half;
-    const aBottom = a.worldY + half;
+    const halfA = a.size / 2;
+    const halfB = b.size / 2;
 
-    const bLeft = b.worldX - half;
-    const bRight = b.worldX + half;
-    const bTop = b.worldY - half;
-    const bBottom = b.worldY + half;
+    const aLeft = a.worldX - halfA;
+    const aRight = a.worldX + halfA;
+    const aTop = a.worldY - halfA;
+    const aBottom = a.worldY + halfA;
+
+    const bLeft = b.worldX - halfB;
+    const bRight = b.worldX + halfB;
+    const bTop = b.worldY - halfB;
+    const bBottom = b.worldY + halfB;
 
     return aLeft < bRight && aRight > bLeft && aTop < bBottom && aBottom > bTop;
   }

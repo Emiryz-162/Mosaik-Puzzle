@@ -13,15 +13,14 @@ export const LAYER_SHADOW_Y = 10;
 // Total tiles: 4+9+16+25 = 54
 export const PYRAMID_LAYER_SIZES = [2, 3, 4, 5];
 export const PYRAMID_LAYERS = PYRAMID_LAYER_SIZES.length;
-export const TILE_COLORS: Record<string, number> = {
-  red: 0xe05555,
-  blue: 0x4a90d9,
-  green: 0x5ab55a,
-  yellow: 0xe0b84a,
-  purple: 0x9b6bc4,
-};
-
-export const TILE_TYPES = Object.keys(TILE_COLORS);
+export const TILE_TYPES = [
+  'mosaik_01',
+  'mosaik_02',
+  'mosaik_03',
+  'mosaik_04',
+  'mosaik_05',
+  'mosaik_06',
+];
 
 export const COLOR_ACCESSIBLE_TILE = 0xffffff;
 export const REVEAL_DURATION = 500; // ms for temporary color peek

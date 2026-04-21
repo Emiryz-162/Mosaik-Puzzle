@@ -2,7 +2,7 @@
 <html lang="tr">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Mosaik</title>
     <style>
       * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -13,6 +13,7 @@
       body {
         background: #16213e;
         overflow: hidden;
+        overscroll-behavior: none;
       }
       #game-root {
         width: 100vw;
@@ -20,9 +21,12 @@
         display: grid;
         place-items: center;
       }
-      canvas { display: block; }
+      canvas {
+        display: block;
+        touch-action: none;
+      }
     </style>
-    <script type="module" crossorigin src="/assets/index-B2_uZiz9.js"></script>
+    <script type="module" crossorigin src="/assets/index-C621VH_8.js"></script>
   </head>
   <body>
     <div id="game-root"></div>
