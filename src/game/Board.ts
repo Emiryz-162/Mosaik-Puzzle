@@ -178,9 +178,9 @@ export class Board {
     const normalizedSize = Math.max(28, Math.floor(Math.min(rawSizeFromWidth, rawSizeFromHeight)));
     const faceWidth = Math.round(normalizedSize * TILE_FACE_WIDTH_RATIO);
     const faceHeight = Math.round(normalizedSize * TILE_FACE_HEIGHT_RATIO);
-    const gapX = Math.max(0, Math.round(faceWidth * 0.02));
-    const gapY = Math.max(0, Math.round(faceHeight * 0.02));
-    const borderWidth = Math.max(1, Math.round(Math.min(faceWidth, faceHeight) * 0.03));
+    const gapX = 0;
+    const gapY = 0;
+    const borderWidth = 1;
 
     this.tileGapX = gapX;
     this.tileGapY = gapY;
@@ -381,20 +381,22 @@ export class Board {
   }
 
   private overlaps(a: Tile, b: Tile): boolean {
+    // Treat near-touching corners/edges as overlap to avoid visual "front-pass" artifacts.
+    const overlapPadding = 1;
     const halfWidthA = a.width / 2;
     const halfHeightA = a.height / 2;
     const halfWidthB = b.width / 2;
     const halfHeightB = b.height / 2;
 
-    const aLeft = a.worldX - halfWidthA;
-    const aRight = a.worldX + halfWidthA;
-    const aTop = a.worldY - halfHeightA;
-    const aBottom = a.worldY + halfHeightA;
+    const aLeft = a.worldX - halfWidthA - overlapPadding;
+    const aRight = a.worldX + halfWidthA + overlapPadding;
+    const aTop = a.worldY - halfHeightA - overlapPadding;
+    const aBottom = a.worldY + halfHeightA + overlapPadding;
 
-    const bLeft = b.worldX - halfWidthB;
-    const bRight = b.worldX + halfWidthB;
-    const bTop = b.worldY - halfHeightB;
-    const bBottom = b.worldY + halfHeightB;
+    const bLeft = b.worldX - halfWidthB - overlapPadding;
+    const bRight = b.worldX + halfWidthB + overlapPadding;
+    const bTop = b.worldY - halfHeightB - overlapPadding;
+    const bBottom = b.worldY + halfHeightB + overlapPadding;
 
     return aLeft < bRight && aRight > bLeft && aTop < bBottom && aBottom > bTop;
   }

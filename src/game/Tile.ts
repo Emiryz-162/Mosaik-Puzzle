@@ -23,7 +23,8 @@ const BOTTOM_THICKNESS_RATIO = 0.11;
 const RIGHT_THICKNESS_RATIO = 0.08;
 const MIN_THICKNESS = 2;
 const FACE_FILL_COLOR = 0xf6f1e8;
-const SIDE_FILL_COLOR = 0xbdb3a4;
+const SIDE_FILL_COLOR = 0xb8b0a4;
+const SIDE_FILL_COLOR_ACCESSIBLE = 0xddd5c9;
 const FRAME_COLOR = 0x171717;
 const WHITE_BARRIER_ANIM_START_ALPHA = 0.35;
 
@@ -49,6 +50,7 @@ export class Tile implements ITileData {
 
   private sideBottom: Phaser.GameObjects.Rectangle;
   private sideRight: Phaser.GameObjects.Rectangle;
+  private sideJoinCover: Phaser.GameObjects.Rectangle;
   private faceBase: Phaser.GameObjects.Rectangle;
   private sprite: Phaser.GameObjects.Image;
   private coveredOverlay: Phaser.GameObjects.Rectangle;
@@ -79,6 +81,10 @@ export class Tile implements ITileData {
 
     this.sideRight = scene.add.rectangle(worldX, worldY, MIN_THICKNESS, this.currentFaceHeight, SIDE_FILL_COLOR);
     this.sideRight.setDepth(depthBase + 2);
+
+    // Covers the inner seam between bottom and right side faces.
+    this.sideJoinCover = scene.add.rectangle(worldX, worldY, 1, 1, SIDE_FILL_COLOR);
+    this.sideJoinCover.setDepth(depthBase + 2.25);
 
     this.faceBase = scene.add.rectangle(worldX, worldY, this.currentFaceWidth, this.currentFaceHeight, FACE_FILL_COLOR);
     this.faceBase.setDepth(depthBase + 3);
@@ -147,6 +153,15 @@ export class Tile implements ITileData {
     this.sideRight.setSize(this.currentRightThickness, rightHeight);
     this.sideRight.setDisplaySize(this.currentRightThickness, rightHeight);
     this.sideRight.setStrokeStyle(frameWidth, FRAME_COLOR, 1);
+
+    const seamWidth = frameWidth;
+    const seamHeight = this.currentBottomThickness;
+    this.sideJoinCover.setPosition(
+      this.currentTopX + this.currentFaceWidth / 2,
+      this.currentTopY + this.currentFaceHeight / 2 + this.currentBottomThickness / 2,
+    );
+    this.sideJoinCover.setSize(seamWidth, seamHeight);
+    this.sideJoinCover.setDisplaySize(seamWidth, seamHeight);
 
     this.faceBase.setPosition(this.currentTopX, this.currentTopY);
     this.faceBase.setSize(this.currentFaceWidth, this.currentFaceHeight);
@@ -239,6 +254,7 @@ export class Tile implements ITileData {
     const targets = [
       this.sideBottom,
       this.sideRight,
+      this.sideJoinCover,
       this.faceBase,
       this.sprite,
       this.coveredOverlay,
@@ -274,6 +290,7 @@ export class Tile implements ITileData {
     const targets = [
       this.sideBottom,
       this.sideRight,
+      this.sideJoinCover,
       this.faceBase,
       this.sprite,
       this.coveredOverlay,
@@ -328,6 +345,7 @@ export class Tile implements ITileData {
       targets: [
         this.sideBottom,
         this.sideRight,
+        this.sideJoinCover,
         this.faceBase,
         this.sprite,
         this.coveredOverlay,
@@ -343,6 +361,7 @@ export class Tile implements ITileData {
       onComplete: () => {
         this.sideBottom.destroy();
         this.sideRight.destroy();
+        this.sideJoinCover.destroy();
         this.faceBase.destroy();
         this.sprite.destroy();
         this.coveredOverlay.destroy();
@@ -372,6 +391,7 @@ export class Tile implements ITileData {
     this.coveredOverlayTween = undefined;
     this.sideBottom.destroy();
     this.sideRight.destroy();
+    this.sideJoinCover.destroy();
     this.faceBase.destroy();
     this.sprite.destroy();
     this.coveredOverlay.destroy();
@@ -395,8 +415,14 @@ export class Tile implements ITileData {
   }
 
   private updateVisualState(): void {
+    const sideColor = this.isAccessible ? SIDE_FILL_COLOR_ACCESSIBLE : SIDE_FILL_COLOR;
+    this.sideBottom.setFillStyle(sideColor, 1);
+    this.sideRight.setFillStyle(sideColor, 1);
+    this.sideJoinCover.setFillStyle(sideColor, 1);
+
     this.sideBottom.setAlpha(this.showBottomExtrusion ? ACCESSIBLE_ALPHA : 0);
     this.sideRight.setAlpha(this.showRightExtrusion ? ACCESSIBLE_ALPHA : 0);
+    this.sideJoinCover.setAlpha((this.showBottomExtrusion && this.showRightExtrusion) ? ACCESSIBLE_ALPHA : 0);
     this.faceBase.setAlpha(ACCESSIBLE_ALPHA);
 
     if (this.isRevealed) {
