@@ -38,8 +38,15 @@ export class SelectionManager {
   private resolveSelection(): void {
     this.state = GameState.RESOLVING;
     const [a, b] = this.selected;
+    const isMatch = a.type === b.type;
+
+    if (!isMatch) {
+      a.playWrongSelectionShake(REVEAL_DURATION);
+      b.playWrongSelectionShake(REVEAL_DURATION);
+    }
+
     this.board.revealTemporarily([a, b], () => {
-      if (a.type === b.type) {
+      if (isMatch) {
         this.handleMatch(a, b);
         return;
       }

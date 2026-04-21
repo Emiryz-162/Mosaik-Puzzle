@@ -36,6 +36,7 @@ export class Tile implements ITileData {
   private border: Phaser.GameObjects.Rectangle;
   private hitArea: Phaser.GameObjects.Rectangle;
   private scene: Phaser.Scene;
+  private wrongShakeTween?: Phaser.Tweens.Tween;
 
   constructor(scene: Phaser.Scene, data: Omit<ITileData, 'isRemoved' | 'isRevealed'>, worldX: number, worldY: number) {
     this.scene = scene;
@@ -178,6 +179,40 @@ export class Tile implements ITileData {
     });
   }
 
+  playWrongSelectionShake(duration: number): void {
+    if (this.isRemoved || this.isRemoving || !this.sprite.active) return;
+
+    this.wrongShakeTween?.remove();
+
+    const amplitude = Math.max(2, Math.round(this.currentSize * 0.045));
+    const stepDuration = 52;
+    const cycleDuration = stepDuration * 2;
+    const cycles = Math.max(2, Math.round(duration / cycleDuration));
+    const repeats = Math.max(0, cycles - 1);
+    const targets = [
+      this.sprite,
+      this.coveredOverlay,
+      this.whitePlate,
+      this.frame,
+      this.sideBottom,
+      this.sideRight,
+      this.border,
+      this.hitArea,
+    ];
+
+    this.wrongShakeTween = this.scene.tweens.add({
+      targets,
+      x: `+=${amplitude}`,
+      yoyo: true,
+      repeat: repeats,
+      duration: stepDuration,
+      ease: 'Sine.easeInOut',
+      onComplete: () => {
+        this.wrongShakeTween = undefined;
+      },
+    });
+  }
+
   playRemoveAnim(onComplete: () => void, onStart?: () => void): void {
     if (this.isRemoved || this.isRemoving || !this.sprite.active) {
       onComplete();
@@ -185,6 +220,8 @@ export class Tile implements ITileData {
     }
 
     this.isRemoving = true;
+    this.wrongShakeTween?.remove();
+    this.wrongShakeTween = undefined;
     this.hitArea.disableInteractive();
     this.border.setAlpha(0);
     onStart?.();
@@ -217,6 +254,8 @@ export class Tile implements ITileData {
   }
 
   destroy(): void {
+    this.wrongShakeTween?.remove();
+    this.wrongShakeTween = undefined;
     this.sprite.destroy();
     this.coveredOverlay.destroy();
     this.whitePlate.destroy();
