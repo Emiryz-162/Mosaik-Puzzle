@@ -3,7 +3,7 @@ import { Tile } from './Tile';
 import {
   CANVAS_WIDTH, CANVAS_HEIGHT,
   TILE_SIZE, TILE_GAP, PYRAMID_LAYERS, PYRAMID_LAYER_SIZES,
-  TILE_TYPES, REVEAL_DURATION,
+  TILE_TYPES, REVEAL_DURATION, TILE_FACE_WIDTH_RATIO, TILE_FACE_HEIGHT_RATIO,
 } from '../config';
 
 export class Board {
@@ -14,8 +14,10 @@ export class Board {
   private viewWidth: number = CANVAS_WIDTH;
   private viewHeight: number = CANVAS_HEIGHT;
   private tileSize: number = TILE_SIZE;
-  private tileGap: number = TILE_GAP;
-  private tileStep: number = TILE_SIZE + TILE_GAP;
+  private tileGapX: number = TILE_GAP;
+  private tileGapY: number = TILE_GAP;
+  private tileStepX: number = Math.round(TILE_SIZE * TILE_FACE_WIDTH_RATIO) + TILE_GAP;
+  private tileStepY: number = Math.round(TILE_SIZE * TILE_FACE_HEIGHT_RATIO) + TILE_GAP;
 
   constructor(scene: Phaser.Scene, onTileClick: (tile: Tile) => void) {
     this.scene = scene;
@@ -168,18 +170,23 @@ export class Board {
   private layoutTiles(): void {
     const maxLayerSize = Math.max(...PYRAMID_LAYER_SIZES);
     const horizontalPadding = Math.max(16, this.viewWidth * 0.06);
-    const verticalPadding = Math.max(20, this.viewHeight * 0.12);
+    const verticalPadding = Math.max(24, this.viewHeight * 0.17);
     const availableWidth = Math.max(160, this.viewWidth - horizontalPadding * 2);
     const availableHeight = Math.max(160, this.viewHeight - verticalPadding * 2);
-    const rawStep = Math.min(availableWidth / maxLayerSize, availableHeight / maxLayerSize);
-    const normalizedStep = Math.max(24, Math.floor(rawStep));
-    const gap = 0;
-    const size = Math.max(18, normalizedStep - gap);
-    const borderWidth = Math.max(2, Math.round(size * 0.05));
+    const rawSizeFromWidth = availableWidth / (maxLayerSize * TILE_FACE_WIDTH_RATIO);
+    const rawSizeFromHeight = availableHeight / (maxLayerSize * TILE_FACE_HEIGHT_RATIO);
+    const normalizedSize = Math.max(28, Math.floor(Math.min(rawSizeFromWidth, rawSizeFromHeight)));
+    const faceWidth = Math.round(normalizedSize * TILE_FACE_WIDTH_RATIO);
+    const faceHeight = Math.round(normalizedSize * TILE_FACE_HEIGHT_RATIO);
+    const gapX = Math.max(0, Math.round(faceWidth * 0.02));
+    const gapY = Math.max(0, Math.round(faceHeight * 0.02));
+    const borderWidth = Math.max(1, Math.round(Math.min(faceWidth, faceHeight) * 0.03));
 
-    this.tileGap = gap;
-    this.tileSize = size;
-    this.tileStep = size + gap;
+    this.tileGapX = gapX;
+    this.tileGapY = gapY;
+    this.tileSize = normalizedSize;
+    this.tileStepX = faceWidth + gapX;
+    this.tileStepY = faceHeight + gapY;
 
     const boardCenterX = this.viewWidth / 2;
     const boardCenterY = this.viewHeight / 2;
@@ -187,13 +194,14 @@ export class Board {
     for (let L = 0; L < PYRAMID_LAYERS; L++) {
       const sizeInTiles = PYRAMID_LAYER_SIZES[L];
       const layerTiles = this.tiles[L] ?? [];
-      const layerPixelSpan = sizeInTiles * this.tileStep;
-      const startX = boardCenterX - layerPixelSpan / 2 + this.tileStep / 2;
-      const startY = boardCenterY - layerPixelSpan / 2 + this.tileStep / 2;
+      const layerPixelWidth = sizeInTiles * this.tileStepX;
+      const layerPixelHeight = sizeInTiles * this.tileStepY;
+      const startX = boardCenterX - layerPixelWidth / 2 + this.tileStepX / 2;
+      const startY = boardCenterY - layerPixelHeight / 2 + this.tileStepY / 2;
 
       for (const tile of layerTiles) {
-        const worldX = startX + tile.gridX * this.tileStep;
-        const worldY = startY + tile.gridY * this.tileStep;
+        const worldX = startX + tile.gridX * this.tileStepX;
+        const worldY = startY + tile.gridY * this.tileStepY;
         tile.setLayout(worldX, worldY, this.tileSize, borderWidth);
       }
     }
@@ -206,7 +214,8 @@ export class Board {
         if (tile.isRemoved) continue;
 
         const hasBottomNeighbor = this.hasTileAt(layerIndex, tile.gridX, tile.gridY + 1);
-        tile.setExtrusionVisibility(!hasBottomNeighbor, false);
+        const hasRightNeighbor = this.hasTileAt(layerIndex, tile.gridX + 1, tile.gridY);
+        tile.setExtrusionVisibility(!hasBottomNeighbor, !hasRightNeighbor);
       }
     }
   }
@@ -372,18 +381,20 @@ export class Board {
   }
 
   private overlaps(a: Tile, b: Tile): boolean {
-    const halfA = a.size / 2;
-    const halfB = b.size / 2;
+    const halfWidthA = a.width / 2;
+    const halfHeightA = a.height / 2;
+    const halfWidthB = b.width / 2;
+    const halfHeightB = b.height / 2;
 
-    const aLeft = a.worldX - halfA;
-    const aRight = a.worldX + halfA;
-    const aTop = a.worldY - halfA;
-    const aBottom = a.worldY + halfA;
+    const aLeft = a.worldX - halfWidthA;
+    const aRight = a.worldX + halfWidthA;
+    const aTop = a.worldY - halfHeightA;
+    const aBottom = a.worldY + halfHeightA;
 
-    const bLeft = b.worldX - halfB;
-    const bRight = b.worldX + halfB;
-    const bTop = b.worldY - halfB;
-    const bBottom = b.worldY + halfB;
+    const bLeft = b.worldX - halfWidthB;
+    const bRight = b.worldX + halfWidthB;
+    const bTop = b.worldY - halfHeightB;
+    const bBottom = b.worldY + halfHeightB;
 
     return aLeft < bRight && aRight > bLeft && aTop < bBottom && aBottom > bTop;
   }

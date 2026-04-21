@@ -4,6 +4,9 @@ export const CANVAS_HEIGHT = 600;
 export const TILE_SIZE = 76;
 export const TILE_GAP = 4;
 export const TILE_STEP = TILE_SIZE + TILE_GAP;
+export const TILE_FACE_WIDTH_RATIO = 0.76;
+export const TILE_FACE_HEIGHT_RATIO = 1.02;
+export const TILE_THEME_FOLDER = 'nature';
 
 // 3D depth effect: each upper layer is shifted this many px toward upper-right
 export const LAYER_SHADOW_X = 10;
@@ -14,12 +17,14 @@ export const LAYER_SHADOW_Y = 10;
 export const PYRAMID_LAYER_SIZES = [2, 3, 4, 5];
 export const PYRAMID_LAYERS = PYRAMID_LAYER_SIZES.length;
 export const TILE_TYPES = [
-  'mosaik_01',
-  'mosaik_02',
-  'mosaik_03',
-  'mosaik_04',
-  'mosaik_05',
-  'mosaik_06',
+  'nature_01',
+  'nature_02',
+  'nature_03',
+  'nature_04',
+  'nature_05',
+  'nature_06',
+  'nature_07',
+  'nature_08',
 ];
 
 export const COLOR_ACCESSIBLE_TILE = 0xffffff;

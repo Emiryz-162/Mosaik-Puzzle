@@ -1,19 +1,30 @@
 import * as Phaser from 'phaser';
 import {
-  TILE_SIZE, ACCESSIBLE_ALPHA,
-  COLOR_SELECTED_BORDER, MATCH_ANIM_DURATION,
-  PYRAMID_LAYERS, COLOR_ACCESSIBLE_TILE, SELECTED_BORDER_WIDTH,
-  COLOR_COVERED_OVERLAY, COVERED_ALPHA,
+  TILE_SIZE,
+  TILE_FACE_WIDTH_RATIO,
+  TILE_FACE_HEIGHT_RATIO,
+  ACCESSIBLE_ALPHA,
+  COLOR_SELECTED_BORDER,
+  MATCH_ANIM_DURATION,
+  PYRAMID_LAYERS,
+  COLOR_ACCESSIBLE_TILE,
+  SELECTED_BORDER_WIDTH,
+  COLOR_COVERED_OVERLAY,
+  COVERED_ALPHA,
   COLOR_MATCH_CONFIRM_BORDER,
   WHITE_BARRIER_APPEAR_DURATION,
 } from '../config';
 import type { ITileData } from '../types';
 
-const FACE_SQUASH_Y = 1;
-const THICKNESS_RATIO = 0.12;
+const ICON_MAX_WIDTH_RATIO = 0.66;
+const ICON_MAX_HEIGHT_RATIO = 0.7;
+const ICON_VERTICAL_OFFSET_RATIO = -0.03;
+const BOTTOM_THICKNESS_RATIO = 0.11;
+const RIGHT_THICKNESS_RATIO = 0.08;
 const MIN_THICKNESS = 2;
-const SIDE_FILL_COLOR = 0x8d8d8d;
-const FRAME_COLOR = 0x111111;
+const FACE_FILL_COLOR = 0xf6f1e8;
+const SIDE_FILL_COLOR = 0xbdb3a4;
+const FRAME_COLOR = 0x171717;
 const WHITE_BARRIER_ANIM_START_ALPHA = 0.35;
 
 export class Tile implements ITileData {
@@ -27,15 +38,22 @@ export class Tile implements ITileData {
   isRemoving: boolean = false;
   private isAccessible: boolean = false;
   private currentSize: number = TILE_SIZE;
+  private currentFaceWidth: number = Math.round(TILE_SIZE * TILE_FACE_WIDTH_RATIO);
+  private currentFaceHeight: number = Math.round(TILE_SIZE * TILE_FACE_HEIGHT_RATIO);
+  private currentTopX: number = 0;
+  private currentTopY: number = 0;
+  private currentBottomThickness: number = MIN_THICKNESS;
+  private currentRightThickness: number = MIN_THICKNESS;
   private showBottomExtrusion: boolean = true;
-  private showRightExtrusion: boolean = false;
+  private showRightExtrusion: boolean = true;
 
+  private sideBottom: Phaser.GameObjects.Rectangle;
+  private sideRight: Phaser.GameObjects.Rectangle;
+  private faceBase: Phaser.GameObjects.Rectangle;
   private sprite: Phaser.GameObjects.Image;
   private coveredOverlay: Phaser.GameObjects.Rectangle;
   private whitePlate: Phaser.GameObjects.Rectangle;
   private frame: Phaser.GameObjects.Rectangle;
-  private sideBottom: Phaser.GameObjects.Rectangle;
-  private sideRight: Phaser.GameObjects.Rectangle;
   private border: Phaser.GameObjects.Rectangle;
   private hitArea: Phaser.GameObjects.Rectangle;
   private scene: Phaser.Scene;
@@ -56,91 +74,111 @@ export class Tile implements ITileData {
 
     const depthBase = (PYRAMID_LAYERS - 1 - this.layer) * 20;
 
-    this.sideBottom = scene.add.rectangle(worldX, worldY, TILE_SIZE, MIN_THICKNESS, SIDE_FILL_COLOR);
+    this.sideBottom = scene.add.rectangle(worldX, worldY, this.currentFaceWidth, MIN_THICKNESS, SIDE_FILL_COLOR);
     this.sideBottom.setDepth(depthBase + 1);
 
-    this.sideRight = scene.add.rectangle(worldX, worldY, MIN_THICKNESS, TILE_SIZE, SIDE_FILL_COLOR);
+    this.sideRight = scene.add.rectangle(worldX, worldY, MIN_THICKNESS, this.currentFaceHeight, SIDE_FILL_COLOR);
     this.sideRight.setDepth(depthBase + 2);
 
-    this.sprite = scene.add.image(worldX, worldY, this.type);
-    this.sprite.setDepth(depthBase + 3);
-    this.sprite.setDisplaySize(TILE_SIZE, TILE_SIZE * FACE_SQUASH_Y);
+    this.faceBase = scene.add.rectangle(worldX, worldY, this.currentFaceWidth, this.currentFaceHeight, FACE_FILL_COLOR);
+    this.faceBase.setDepth(depthBase + 3);
 
-    this.coveredOverlay = scene.add.rectangle(worldX, worldY, TILE_SIZE, TILE_SIZE * FACE_SQUASH_Y, COLOR_COVERED_OVERLAY);
-    this.coveredOverlay.setDepth(depthBase + 3.5);
+    this.sprite = scene.add.image(worldX, worldY, this.type);
+    this.sprite.setDepth(depthBase + 4);
+
+    this.coveredOverlay = scene.add.rectangle(worldX, worldY, this.currentFaceWidth, this.currentFaceHeight, COLOR_COVERED_OVERLAY);
+    this.coveredOverlay.setDepth(depthBase + 4.5);
     this.coveredOverlay.setAlpha(0);
 
-    this.whitePlate = scene.add.rectangle(worldX, worldY, TILE_SIZE, TILE_SIZE * FACE_SQUASH_Y, COLOR_ACCESSIBLE_TILE);
-    this.whitePlate.setDepth(depthBase + 4);
+    this.whitePlate = scene.add.rectangle(worldX, worldY, this.currentFaceWidth, this.currentFaceHeight, COLOR_ACCESSIBLE_TILE);
+    this.whitePlate.setDepth(depthBase + 5);
     this.whitePlate.setAlpha(0);
 
-    this.frame = scene.add.rectangle(worldX, worldY, TILE_SIZE, TILE_SIZE * FACE_SQUASH_Y, 0x000000, 0);
-    this.frame.setDepth(depthBase + 5);
+    this.frame = scene.add.rectangle(worldX, worldY, this.currentFaceWidth, this.currentFaceHeight, 0x000000, 0);
+    this.frame.setDepth(depthBase + 6);
     this.frame.setStrokeStyle(2, FRAME_COLOR, 1);
 
-    this.border = scene.add.rectangle(worldX, worldY, TILE_SIZE, TILE_SIZE * FACE_SQUASH_Y, 0x000000, 0);
-    this.border.setDepth(depthBase + 6);
+    this.border = scene.add.rectangle(worldX, worldY, this.currentFaceWidth, this.currentFaceHeight, 0x000000, 0);
+    this.border.setDepth(depthBase + 7);
     this.border.setStrokeStyle(SELECTED_BORDER_WIDTH, COLOR_SELECTED_BORDER, 1);
     this.border.setAlpha(0);
 
-    this.hitArea = scene.add.rectangle(worldX, worldY, TILE_SIZE, TILE_SIZE * FACE_SQUASH_Y, 0x000000, 0);
-    this.hitArea.setDepth(depthBase + 7);
+    this.hitArea = scene.add.rectangle(worldX, worldY, this.currentFaceWidth, this.currentFaceHeight, 0x000000, 0);
+    this.hitArea.setDepth(depthBase + 8);
     this.hitArea.setInteractive({ useHandCursor: true });
 
     this.setLayout(worldX, worldY, TILE_SIZE, 2);
     this.setAccessible(false);
   }
 
-  get worldX(): number { return this.sprite.x; }
-  get worldY(): number { return this.sprite.y; }
+  get worldX(): number { return this.currentTopX; }
+  get worldY(): number { return this.currentTopY; }
   get size(): number { return this.currentSize; }
+  get width(): number { return this.currentFaceWidth; }
+  get height(): number { return this.currentFaceHeight; }
 
   setLayout(worldX: number, worldY: number, size: number, borderWidth: number): void {
-    if (this.isRemoved || !this.sprite.active) return;
+    if (this.isRemoved || !this.faceBase.active) return;
 
     this.currentSize = size;
-
-    const thickness = Math.max(MIN_THICKNESS, Math.round(size * THICKNESS_RATIO));
-    const faceHeight = Math.max(14, Math.round(size * FACE_SQUASH_Y));
-    const topX = worldX;
-    const topY = worldY - thickness / 2;
+    this.currentFaceWidth = Math.max(22, Math.round(size * TILE_FACE_WIDTH_RATIO));
+    this.currentFaceHeight = Math.max(26, Math.round(size * TILE_FACE_HEIGHT_RATIO));
+    this.currentBottomThickness = Math.max(MIN_THICKNESS, Math.round(this.currentFaceHeight * BOTTOM_THICKNESS_RATIO));
+    this.currentRightThickness = Math.max(MIN_THICKNESS, Math.round(this.currentFaceWidth * RIGHT_THICKNESS_RATIO));
+    this.currentTopX = worldX - this.currentRightThickness / 2;
+    this.currentTopY = worldY - this.currentBottomThickness / 2;
 
     const frameWidth = Math.max(1, borderWidth);
+    const bottomWidth = this.currentFaceWidth;
+    const rightHeight = this.currentFaceHeight + this.currentBottomThickness;
 
-    this.sideBottom.setPosition(topX, topY + faceHeight / 2 + thickness / 2);
-    this.sideBottom.setSize(size, thickness);
-    this.sideBottom.setDisplaySize(size, thickness);
+    this.sideBottom.setPosition(
+      this.currentTopX,
+      this.currentTopY + this.currentFaceHeight / 2 + this.currentBottomThickness / 2,
+    );
+    this.sideBottom.setSize(bottomWidth, this.currentBottomThickness);
+    this.sideBottom.setDisplaySize(bottomWidth, this.currentBottomThickness);
     this.sideBottom.setStrokeStyle(frameWidth, FRAME_COLOR, 1);
 
-    this.sideRight.setPosition(topX + size / 2 + thickness / 2, topY);
-    this.sideRight.setSize(thickness, faceHeight);
-    this.sideRight.setDisplaySize(thickness, faceHeight);
+    this.sideRight.setPosition(
+      this.currentTopX + this.currentFaceWidth / 2 + this.currentRightThickness / 2,
+      this.currentTopY + this.currentBottomThickness / 2,
+    );
+    this.sideRight.setSize(this.currentRightThickness, rightHeight);
+    this.sideRight.setDisplaySize(this.currentRightThickness, rightHeight);
     this.sideRight.setStrokeStyle(frameWidth, FRAME_COLOR, 1);
 
-    this.sprite.setPosition(topX, topY);
-    this.sprite.setDisplaySize(size, faceHeight);
+    this.faceBase.setPosition(this.currentTopX, this.currentTopY);
+    this.faceBase.setSize(this.currentFaceWidth, this.currentFaceHeight);
+    this.faceBase.setDisplaySize(this.currentFaceWidth, this.currentFaceHeight);
 
-    this.coveredOverlay.setPosition(topX, topY);
-    this.coveredOverlay.setSize(size, faceHeight);
-    this.coveredOverlay.setDisplaySize(size, faceHeight);
+    this.sprite.setPosition(
+      this.currentTopX,
+      this.currentTopY + this.currentFaceHeight * ICON_VERTICAL_OFFSET_RATIO,
+    );
+    this.fitIconToFace();
 
-    this.whitePlate.setPosition(topX, topY);
-    this.whitePlate.setSize(size, faceHeight);
-    this.whitePlate.setDisplaySize(size, faceHeight);
+    this.coveredOverlay.setPosition(this.currentTopX, this.currentTopY);
+    this.coveredOverlay.setSize(this.currentFaceWidth, this.currentFaceHeight);
+    this.coveredOverlay.setDisplaySize(this.currentFaceWidth, this.currentFaceHeight);
 
-    this.frame.setPosition(topX, topY);
-    this.frame.setSize(size, faceHeight);
-    this.frame.setDisplaySize(size, faceHeight);
+    this.whitePlate.setPosition(this.currentTopX, this.currentTopY);
+    this.whitePlate.setSize(this.currentFaceWidth, this.currentFaceHeight);
+    this.whitePlate.setDisplaySize(this.currentFaceWidth, this.currentFaceHeight);
+
+    this.frame.setPosition(this.currentTopX, this.currentTopY);
+    this.frame.setSize(this.currentFaceWidth, this.currentFaceHeight);
+    this.frame.setDisplaySize(this.currentFaceWidth, this.currentFaceHeight);
     this.frame.setStrokeStyle(frameWidth, FRAME_COLOR, 1);
 
-    this.border.setPosition(topX, topY);
-    this.border.setSize(size, faceHeight);
-    this.border.setDisplaySize(size, faceHeight);
+    this.border.setPosition(this.currentTopX, this.currentTopY);
+    this.border.setSize(this.currentFaceWidth, this.currentFaceHeight);
+    this.border.setDisplaySize(this.currentFaceWidth, this.currentFaceHeight);
     this.border.setStrokeStyle(SELECTED_BORDER_WIDTH, COLOR_SELECTED_BORDER, 1);
 
-    this.hitArea.setPosition(topX, topY);
-    this.hitArea.setSize(size, faceHeight);
-    this.hitArea.setDisplaySize(size, faceHeight);
+    this.hitArea.setPosition(this.currentTopX, this.currentTopY);
+    this.hitArea.setSize(this.currentFaceWidth, this.currentFaceHeight);
+    this.hitArea.setDisplaySize(this.currentFaceWidth, this.currentFaceHeight);
   }
 
   setExtrusionVisibility(showBottom: boolean, showRight: boolean): void {
@@ -164,11 +202,12 @@ export class Tile implements ITileData {
   setType(type: string): void {
     this.type = type;
     this.sprite.setTexture(type);
+    this.fitIconToFace();
     this.updateVisualState();
   }
 
   flashReveal(duration: number, onComplete: () => void): void {
-    if (this.isRemoved || !this.sprite.active) {
+    if (this.isRemoved || !this.faceBase.active) {
       onComplete();
       return;
     }
@@ -177,7 +216,7 @@ export class Tile implements ITileData {
     this.updateVisualState();
 
     this.scene.time.delayedCall(duration, () => {
-      if (this.isRemoved || !this.sprite.active) {
+      if (this.isRemoved || !this.faceBase.active) {
         onComplete();
         return;
       }
@@ -188,22 +227,23 @@ export class Tile implements ITileData {
   }
 
   playWrongSelectionShake(duration: number): void {
-    if (this.isRemoved || this.isRemoving || !this.sprite.active) return;
+    if (this.isRemoved || this.isRemoving || !this.faceBase.active) return;
 
     this.wrongShakeTween?.remove();
 
-    const amplitude = Math.max(2, Math.round(this.currentSize * 0.045));
+    const amplitude = Math.max(2, Math.round(Math.min(this.currentFaceWidth, this.currentFaceHeight) * 0.05));
     const stepDuration = 52;
     const cycleDuration = stepDuration * 2;
     const cycles = Math.max(2, Math.round(duration / cycleDuration));
     const repeats = Math.max(0, cycles - 1);
     const targets = [
+      this.sideBottom,
+      this.sideRight,
+      this.faceBase,
       this.sprite,
       this.coveredOverlay,
       this.whitePlate,
       this.frame,
-      this.sideBottom,
-      this.sideRight,
       this.border,
       this.hitArea,
     ];
@@ -222,7 +262,7 @@ export class Tile implements ITileData {
   }
 
   playMatchConfirmPop(duration: number, onComplete: () => void): void {
-    if (this.isRemoved || this.isRemoving || !this.sprite.active) {
+    if (this.isRemoved || this.isRemoving || !this.faceBase.active) {
       onComplete();
       return;
     }
@@ -232,12 +272,13 @@ export class Tile implements ITileData {
     this.matchConfirmTween?.remove();
 
     const targets = [
+      this.sideBottom,
+      this.sideRight,
+      this.faceBase,
       this.sprite,
       this.coveredOverlay,
       this.whitePlate,
       this.frame,
-      this.sideBottom,
-      this.sideRight,
       this.border,
     ];
     const popScale = 1.08;
@@ -256,7 +297,7 @@ export class Tile implements ITileData {
       ease: 'Sine.easeOut',
       onComplete: () => {
         this.matchConfirmTween = undefined;
-        if (!this.isRemoved && this.sprite.active) {
+        if (!this.isRemoved && this.faceBase.active) {
           this.border.setStrokeStyle(SELECTED_BORDER_WIDTH, COLOR_SELECTED_BORDER, 1);
         }
         onComplete();
@@ -265,7 +306,7 @@ export class Tile implements ITileData {
   }
 
   playRemoveAnim(onComplete: () => void, onStart?: () => void): void {
-    if (this.isRemoved || this.isRemoving || !this.sprite.active) {
+    if (this.isRemoved || this.isRemoving || !this.faceBase.active) {
       onComplete();
       return;
     }
@@ -284,19 +325,29 @@ export class Tile implements ITileData {
     onStart?.();
 
     this.scene.tweens.add({
-      targets: [this.sprite, this.coveredOverlay, this.whitePlate, this.frame, this.sideBottom, this.sideRight, this.border],
+      targets: [
+        this.sideBottom,
+        this.sideRight,
+        this.faceBase,
+        this.sprite,
+        this.coveredOverlay,
+        this.whitePlate,
+        this.frame,
+        this.border,
+      ],
       alpha: 0,
       scaleX: 0.5,
       scaleY: 0.5,
       duration: MATCH_ANIM_DURATION,
       ease: 'Power2',
       onComplete: () => {
+        this.sideBottom.destroy();
+        this.sideRight.destroy();
+        this.faceBase.destroy();
         this.sprite.destroy();
         this.coveredOverlay.destroy();
         this.whitePlate.destroy();
         this.frame.destroy();
-        this.sideBottom.destroy();
-        this.sideRight.destroy();
         this.border.destroy();
         this.hitArea.destroy();
         this.isRemoving = false;
@@ -319,19 +370,34 @@ export class Tile implements ITileData {
     this.whitePlateTween = undefined;
     this.coveredOverlayTween?.remove();
     this.coveredOverlayTween = undefined;
+    this.sideBottom.destroy();
+    this.sideRight.destroy();
+    this.faceBase.destroy();
     this.sprite.destroy();
     this.coveredOverlay.destroy();
     this.whitePlate.destroy();
     this.frame.destroy();
-    this.sideBottom.destroy();
-    this.sideRight.destroy();
     this.border.destroy();
     this.hitArea.destroy();
+  }
+
+  private fitIconToFace(): void {
+    const frame = this.sprite.frame;
+    const sourceWidth = frame.realWidth || frame.width || this.currentFaceWidth;
+    const sourceHeight = frame.realHeight || frame.height || this.currentFaceHeight;
+    const maxIconWidth = this.currentFaceWidth * ICON_MAX_WIDTH_RATIO;
+    const maxIconHeight = this.currentFaceHeight * ICON_MAX_HEIGHT_RATIO;
+    const scale = Math.min(maxIconWidth / sourceWidth, maxIconHeight / sourceHeight);
+    const displayWidth = Math.max(8, Math.round(sourceWidth * scale));
+    const displayHeight = Math.max(8, Math.round(sourceHeight * scale));
+
+    this.sprite.setDisplaySize(displayWidth, displayHeight);
   }
 
   private updateVisualState(): void {
     this.sideBottom.setAlpha(this.showBottomExtrusion ? ACCESSIBLE_ALPHA : 0);
     this.sideRight.setAlpha(this.showRightExtrusion ? ACCESSIBLE_ALPHA : 0);
+    this.faceBase.setAlpha(ACCESSIBLE_ALPHA);
 
     if (this.isRevealed) {
       this.sprite.setAlpha(ACCESSIBLE_ALPHA);

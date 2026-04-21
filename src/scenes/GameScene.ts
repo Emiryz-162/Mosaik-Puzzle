@@ -1,7 +1,7 @@
 import * as Phaser from 'phaser';
 import { Board } from '../game/Board';
 import { SelectionManager } from '../game/SelectionManager';
-import { TILE_TYPES } from '../config';
+import { TILE_THEME_FOLDER, TILE_TYPES } from '../config';
 
 type SettingKey = 'music' | 'sfx' | 'haptic';
 
@@ -41,7 +41,7 @@ export class GameScene extends Phaser.Scene {
   preload(): void {
     for (const type of TILE_TYPES) {
       if (!this.textures.exists(type)) {
-        this.load.image(type, `/assets/tiles/mosaik/${type}.png`);
+        this.load.image(type, `/assets/tiles/${TILE_THEME_FOLDER}/${type}.png`);
       }
     }
 
