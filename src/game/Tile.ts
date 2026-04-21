@@ -45,12 +45,17 @@ export class Tile implements ITileData {
   private currentTopY: number = 0;
   private currentBottomThickness: number = MIN_THICKNESS;
   private currentRightThickness: number = MIN_THICKNESS;
+  private currentFrameWidth: number = 1;
   private showBottomExtrusion: boolean = true;
   private showRightExtrusion: boolean = true;
 
   private sideBottom: Phaser.GameObjects.Rectangle;
   private sideRight: Phaser.GameObjects.Rectangle;
   private sideJoinCover: Phaser.GameObjects.Rectangle;
+  private sideBottomEdge: Phaser.GameObjects.Rectangle;
+  private sideBottomLeftEdge: Phaser.GameObjects.Rectangle;
+  private sideRightOuterEdge: Phaser.GameObjects.Rectangle;
+  private sideRightTopEdge: Phaser.GameObjects.Rectangle;
   private faceBase: Phaser.GameObjects.Rectangle;
   private sprite: Phaser.GameObjects.Image;
   private coveredOverlay: Phaser.GameObjects.Rectangle;
@@ -79,14 +84,28 @@ export class Tile implements ITileData {
     const depthBase = (PYRAMID_LAYERS - 1 - this.layer) * 20;
 
     this.sideBottom = scene.add.rectangle(worldX, worldY, this.currentFaceWidth, MIN_THICKNESS, SIDE_FILL_COLOR);
-    this.sideBottom.setDepth(depthBase + 1);
+    // Keep bottom extrusion above right extrusion for consistent 3D layering on diagonal gaps.
+    this.sideBottom.setDepth(depthBase + 2);
 
     this.sideRight = scene.add.rectangle(worldX, worldY, MIN_THICKNESS, this.currentFaceHeight, SIDE_FILL_COLOR);
-    this.sideRight.setDepth(depthBase + 2);
+    this.sideRight.setDepth(depthBase + 1);
 
     // Covers the inner seam between bottom and right side faces.
     this.sideJoinCover = scene.add.rectangle(worldX, worldY, 1, 1, SIDE_FILL_COLOR);
-    this.sideJoinCover.setDepth(depthBase + 2.25);
+    // Place seam cover between right and bottom to avoid reintroducing right-over-bottom artifacts.
+    this.sideJoinCover.setDepth(depthBase + 1.75);
+
+    this.sideBottomEdge = scene.add.rectangle(worldX, worldY, 1, 1, FRAME_COLOR);
+    this.sideBottomEdge.setDepth(depthBase + 2.6);
+
+    this.sideBottomLeftEdge = scene.add.rectangle(worldX, worldY, 1, 1, FRAME_COLOR);
+    this.sideBottomLeftEdge.setDepth(depthBase + 2.6);
+
+    this.sideRightOuterEdge = scene.add.rectangle(worldX, worldY, 1, 1, FRAME_COLOR);
+    this.sideRightOuterEdge.setDepth(depthBase + 2.6);
+
+    this.sideRightTopEdge = scene.add.rectangle(worldX, worldY, 1, 1, FRAME_COLOR);
+    this.sideRightTopEdge.setDepth(depthBase + 2.6);
 
     this.faceBase = scene.add.rectangle(worldX, worldY, this.currentFaceWidth, this.currentFaceHeight, FACE_FILL_COLOR);
     this.faceBase.setDepth(depthBase + 3);
@@ -133,20 +152,22 @@ export class Tile implements ITileData {
     this.currentFaceHeight = Math.max(26, Math.round(size * TILE_FACE_HEIGHT_RATIO));
     this.currentBottomThickness = Math.max(MIN_THICKNESS, Math.round(this.currentFaceHeight * BOTTOM_THICKNESS_RATIO));
     this.currentRightThickness = Math.max(MIN_THICKNESS, Math.round(this.currentFaceWidth * RIGHT_THICKNESS_RATIO));
-    this.currentTopX = worldX - this.currentRightThickness / 2;
-    this.currentTopY = worldY - this.currentBottomThickness / 2;
+    // Snap to whole pixels to avoid sub-pixel seams on odd thickness values.
+    this.currentTopX = Math.round(worldX - this.currentRightThickness / 2);
+    this.currentTopY = Math.round(worldY - this.currentBottomThickness / 2);
 
     const frameWidth = Math.max(1, borderWidth);
-    const bottomWidth = this.currentFaceWidth;
+    this.currentFrameWidth = frameWidth;
+    // Bottom face should also extend under the right extrusion.
+    const bottomWidth = this.currentFaceWidth + this.currentRightThickness;
     const rightHeight = this.currentFaceHeight + this.currentBottomThickness;
 
     this.sideBottom.setPosition(
-      this.currentTopX,
+      this.currentTopX + this.currentRightThickness / 2,
       this.currentTopY + this.currentFaceHeight / 2 + this.currentBottomThickness / 2,
     );
     this.sideBottom.setSize(bottomWidth, this.currentBottomThickness);
     this.sideBottom.setDisplaySize(bottomWidth, this.currentBottomThickness);
-    this.sideBottom.setStrokeStyle(frameWidth, FRAME_COLOR, 1);
 
     this.sideRight.setPosition(
       this.currentTopX + this.currentFaceWidth / 2 + this.currentRightThickness / 2,
@@ -154,9 +175,9 @@ export class Tile implements ITileData {
     );
     this.sideRight.setSize(this.currentRightThickness, rightHeight);
     this.sideRight.setDisplaySize(this.currentRightThickness, rightHeight);
-    this.sideRight.setStrokeStyle(frameWidth, FRAME_COLOR, 1);
 
-    const seamWidth = frameWidth;
+    // Keep the seam cover at least 2px so corner joins stay closed at all scales.
+    const seamWidth = Math.max(2, frameWidth + 1);
     const seamHeight = this.currentBottomThickness;
     this.sideJoinCover.setPosition(
       this.currentTopX + this.currentFaceWidth / 2,
@@ -164,6 +185,7 @@ export class Tile implements ITileData {
     );
     this.sideJoinCover.setSize(seamWidth, seamHeight);
     this.sideJoinCover.setDisplaySize(seamWidth, seamHeight);
+    this.layoutSideEdges();
 
     this.faceBase.setPosition(this.currentTopX, this.currentTopY);
     this.faceBase.setSize(this.currentFaceWidth, this.currentFaceHeight);
@@ -201,6 +223,7 @@ export class Tile implements ITileData {
   setExtrusionVisibility(showBottom: boolean, showRight: boolean): void {
     this.showBottomExtrusion = showBottom;
     this.showRightExtrusion = showRight;
+    this.layoutSideEdges();
     this.updateVisualState();
   }
 
@@ -257,6 +280,10 @@ export class Tile implements ITileData {
       this.sideBottom,
       this.sideRight,
       this.sideJoinCover,
+      this.sideBottomEdge,
+      this.sideBottomLeftEdge,
+      this.sideRightOuterEdge,
+      this.sideRightTopEdge,
       this.faceBase,
       this.sprite,
       this.coveredOverlay,
@@ -293,6 +320,10 @@ export class Tile implements ITileData {
       this.sideBottom,
       this.sideRight,
       this.sideJoinCover,
+      this.sideBottomEdge,
+      this.sideBottomLeftEdge,
+      this.sideRightOuterEdge,
+      this.sideRightTopEdge,
       this.faceBase,
       this.sprite,
       this.coveredOverlay,
@@ -350,6 +381,10 @@ export class Tile implements ITileData {
         this.sideBottom,
         this.sideRight,
         this.sideJoinCover,
+        this.sideBottomEdge,
+        this.sideBottomLeftEdge,
+        this.sideRightOuterEdge,
+        this.sideRightTopEdge,
         this.faceBase,
         this.sprite,
         this.coveredOverlay,
@@ -366,6 +401,10 @@ export class Tile implements ITileData {
         this.sideBottom.destroy();
         this.sideRight.destroy();
         this.sideJoinCover.destroy();
+        this.sideBottomEdge.destroy();
+        this.sideBottomLeftEdge.destroy();
+        this.sideRightOuterEdge.destroy();
+        this.sideRightTopEdge.destroy();
         this.faceBase.destroy();
         this.sprite.destroy();
         this.coveredOverlay.destroy();
@@ -398,6 +437,10 @@ export class Tile implements ITileData {
     this.sideBottom.destroy();
     this.sideRight.destroy();
     this.sideJoinCover.destroy();
+    this.sideBottomEdge.destroy();
+    this.sideBottomLeftEdge.destroy();
+    this.sideRightOuterEdge.destroy();
+    this.sideRightTopEdge.destroy();
     this.faceBase.destroy();
     this.sprite.destroy();
     this.coveredOverlay.destroy();
@@ -429,6 +472,10 @@ export class Tile implements ITileData {
     this.sideBottom.setAlpha(this.showBottomExtrusion ? ACCESSIBLE_ALPHA : 0);
     this.sideRight.setAlpha(this.showRightExtrusion ? ACCESSIBLE_ALPHA : 0);
     this.sideJoinCover.setAlpha((this.showBottomExtrusion && this.showRightExtrusion) ? ACCESSIBLE_ALPHA : 0);
+    this.sideBottomEdge.setAlpha(this.showBottomExtrusion ? ACCESSIBLE_ALPHA : 0);
+    this.sideBottomLeftEdge.setAlpha(this.showBottomExtrusion ? ACCESSIBLE_ALPHA : 0);
+    this.sideRightOuterEdge.setAlpha(this.showRightExtrusion ? ACCESSIBLE_ALPHA : 0);
+    this.sideRightTopEdge.setAlpha(this.showRightExtrusion ? ACCESSIBLE_ALPHA : 0);
     this.faceBase.setAlpha(ACCESSIBLE_ALPHA);
 
     if (this.isRevealed) {
@@ -533,5 +580,37 @@ export class Tile implements ITileData {
         this.coveredOverlayTween = undefined;
       },
     });
+  }
+
+  private layoutSideEdges(): void {
+    const frameWidth = Math.max(1, this.currentFrameWidth);
+    const faceLeft = this.currentTopX - this.currentFaceWidth / 2;
+    const faceRight = this.currentTopX + this.currentFaceWidth / 2;
+    const faceTop = this.currentTopY - this.currentFaceHeight / 2;
+    const faceBottom = this.currentTopY + this.currentFaceHeight / 2;
+    const outerRight = faceRight + this.currentRightThickness;
+    const outerBottom = faceBottom + this.currentBottomThickness;
+    const bottomRight = this.showRightExtrusion ? outerRight : faceRight;
+
+    const bottomEdgeWidth = Math.max(frameWidth, bottomRight - faceLeft);
+    const bottomDropHeight = Math.max(frameWidth, outerBottom - faceBottom);
+    const rightEdgeHeight = Math.max(frameWidth, outerBottom - faceTop);
+    const rightTopWidth = Math.max(frameWidth, outerRight - faceRight);
+
+    this.sideBottomEdge.setPosition((faceLeft + bottomRight) / 2, outerBottom);
+    this.sideBottomEdge.setSize(bottomEdgeWidth, frameWidth);
+    this.sideBottomEdge.setDisplaySize(bottomEdgeWidth, frameWidth);
+
+    this.sideBottomLeftEdge.setPosition(faceLeft, (faceBottom + outerBottom) / 2);
+    this.sideBottomLeftEdge.setSize(frameWidth, bottomDropHeight);
+    this.sideBottomLeftEdge.setDisplaySize(frameWidth, bottomDropHeight);
+
+    this.sideRightOuterEdge.setPosition(outerRight, (faceTop + outerBottom) / 2);
+    this.sideRightOuterEdge.setSize(frameWidth, rightEdgeHeight);
+    this.sideRightOuterEdge.setDisplaySize(frameWidth, rightEdgeHeight);
+
+    this.sideRightTopEdge.setPosition((faceRight + outerRight) / 2, faceTop);
+    this.sideRightTopEdge.setSize(rightTopWidth, frameWidth);
+    this.sideRightTopEdge.setDisplaySize(rightTopWidth, frameWidth);
   }
 }
