@@ -99,11 +99,12 @@ export class GameScene extends Phaser.Scene {
   private createUiLayer(): void {
     this.moveText = this.add.text(0, 0, 'Moves: 0', {
       fontFamily: 'monospace',
-      fontSize: '20px',
+      fontSize: '28px',
+      fontStyle: 'bold',
       color: '#f0f4ff',
       stroke: '#0d1328',
-      strokeThickness: 4,
-    }).setDepth(300);
+      strokeThickness: 5,
+    }).setOrigin(0.5, 0).setDepth(300);
 
     this.settingsButtonBg = this.add.rectangle(0, 0, 112, 40, 0x243963, 0.95)
       .setDepth(310)
@@ -249,60 +250,66 @@ export class GameScene extends Phaser.Scene {
     this.layoutBackground(width, height);
 
     const pad = Phaser.Math.Clamp(Math.round(Math.min(width, height) * 0.03), 12, 24);
-
-    const moveFont = Phaser.Math.Clamp(Math.round(Math.min(width, height) * 0.038), 16, 27);
-    this.moveText.setPosition(pad, pad);
-    this.moveText.setFontSize(`${moveFont}px`);
-
-    const settingsWidth = Phaser.Math.Clamp(Math.round(Math.min(width, height) * 0.22), 98, 142);
-    const settingsHeight = Phaser.Math.Clamp(Math.round(Math.min(width, height) * 0.075), 34, 48);
+    const settingsWidth = Phaser.Math.Clamp(Math.round(Math.min(width, height) * 0.31), 120, 190);
+    const settingsHeight = Phaser.Math.Clamp(Math.round(Math.min(width, height) * 0.095), 44, 62);
     const settingsX = width - pad - settingsWidth / 2;
     const settingsY = pad + settingsHeight / 2;
+
+    const moveFont = Phaser.Math.Clamp(Math.round(Math.min(width, height) * 0.065), 26, 48);
+    const moveY = settingsY + settingsHeight / 2 + Math.max(8, Math.round(height * 0.012));
+    this.moveText.setPosition(width / 2, moveY);
+    this.moveText.setFontSize(`${moveFont}px`);
+    this.moveText.setStroke('#0d1328', Phaser.Math.Clamp(Math.round(moveFont * 0.17), 4, 8));
+
     this.settingsButtonBg.setPosition(settingsX, settingsY);
     this.settingsButtonBg.setSize(settingsWidth, settingsHeight);
     this.settingsButtonBg.setDisplaySize(settingsWidth, settingsHeight);
     this.settingsButtonText.setPosition(settingsX, settingsY);
-    this.settingsButtonText.setFontSize(`${Math.max(14, Math.round(settingsHeight * 0.44))}px`);
+    this.settingsButtonText.setFontSize(`${Phaser.Math.Clamp(Math.round(settingsHeight * 0.5), 18, 30)}px`);
 
     this.settingsOverlay.setPosition(width / 2, height / 2);
     this.settingsOverlay.setSize(width, height);
     this.settingsOverlay.setDisplaySize(width, height);
 
-    const panelWidth = Phaser.Math.Clamp(Math.round(width * 0.76), 280, 420);
-    const panelHeight = Phaser.Math.Clamp(Math.round(height * 0.5), 220, 340);
+    const panelWidth = Phaser.Math.Clamp(Math.round(width * 0.84), 320, 520);
+    const panelHeight = Phaser.Math.Clamp(Math.round(height * 0.62), 280, 440);
     this.settingsPanel.setPosition(width / 2, height / 2);
     this.settingsPanelBg.setSize(panelWidth, panelHeight);
     this.settingsPanelBg.setDisplaySize(panelWidth, panelHeight);
 
-    this.settingsTitle.setPosition(0, -panelHeight / 2 + 34);
-    this.settingsTitle.setFontSize(`${Phaser.Math.Clamp(Math.round(panelHeight * 0.095), 20, 30)}px`);
+    this.settingsTitle.setPosition(0, -panelHeight / 2 + Phaser.Math.Clamp(Math.round(panelHeight * 0.13), 38, 58));
+    this.settingsTitle.setFontSize(`${Phaser.Math.Clamp(Math.round(panelHeight * 0.11), 24, 40)}px`);
 
-    const closeWidth = 76;
-    const closeHeight = 32;
+    const closeWidth = Phaser.Math.Clamp(Math.round(panelWidth * 0.24), 92, 130);
+    const closeHeight = Phaser.Math.Clamp(Math.round(panelHeight * 0.13), 40, 56);
     this.settingsCloseBg.setSize(closeWidth, closeHeight);
     this.settingsCloseBg.setDisplaySize(closeWidth, closeHeight);
-    this.settingsCloseBg.setPosition(panelWidth / 2 - closeWidth / 2 - 14, -panelHeight / 2 + 34);
+    this.settingsCloseBg.setPosition(
+      panelWidth / 2 - closeWidth / 2 - 16,
+      -panelHeight / 2 + Phaser.Math.Clamp(Math.round(panelHeight * 0.13), 38, 58),
+    );
     this.settingsCloseText.setPosition(this.settingsCloseBg.x, this.settingsCloseBg.y);
+    this.settingsCloseText.setFontSize(`${Phaser.Math.Clamp(Math.round(closeHeight * 0.45), 16, 24)}px`);
 
-    const rowStartY = -panelHeight / 2 + 92;
-    const rowGap = Phaser.Math.Clamp(Math.round(panelHeight * 0.23), 48, 74);
-    const toggleWidth = Phaser.Math.Clamp(Math.round(panelWidth * 0.34), 100, 146);
-    const toggleHeight = Phaser.Math.Clamp(Math.round(panelHeight * 0.14), 34, 46);
-    const labelX = -panelWidth / 2 + 22;
-    const toggleX = panelWidth / 2 - 22 - toggleWidth / 2;
+    const rowStartY = -panelHeight / 2 + Phaser.Math.Clamp(Math.round(panelHeight * 0.33), 96, 144);
+    const rowGap = Phaser.Math.Clamp(Math.round(panelHeight * 0.23), 60, 92);
+    const toggleWidth = Phaser.Math.Clamp(Math.round(panelWidth * 0.38), 130, 190);
+    const toggleHeight = Phaser.Math.Clamp(Math.round(panelHeight * 0.16), 42, 60);
+    const labelX = -panelWidth / 2 + 26;
+    const toggleX = panelWidth / 2 - 26 - toggleWidth / 2;
 
     for (let i = 0; i < this.settingsRows.length; i++) {
       const row = this.settingsRows[i];
       const y = rowStartY + i * rowGap;
       row.label.setPosition(labelX, y);
-      row.label.setFontSize(`${Phaser.Math.Clamp(Math.round(panelHeight * 0.085), 16, 24)}px`);
+      row.label.setFontSize(`${Phaser.Math.Clamp(Math.round(panelHeight * 0.09), 20, 32)}px`);
 
       row.toggleBg.setPosition(toggleX, y);
       row.toggleBg.setSize(toggleWidth, toggleHeight);
       row.toggleBg.setDisplaySize(toggleWidth, toggleHeight);
 
       row.toggleText.setPosition(toggleX, y);
-      row.toggleText.setFontSize(`${Phaser.Math.Clamp(Math.round(toggleHeight * 0.45), 14, 20)}px`);
+      row.toggleText.setFontSize(`${Phaser.Math.Clamp(Math.round(toggleHeight * 0.48), 16, 26)}px`);
     }
   }
 
