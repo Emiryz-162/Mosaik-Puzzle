@@ -23,6 +23,7 @@ export class SelectionManager {
     if (this.selected.includes(tile)) return;
 
     tile.setSelected(true);
+    this.scene.events.emit('tile:selected', tile.id);
     this.selected.push(tile);
 
     if (this.selected.length === 1) {
@@ -37,8 +38,12 @@ export class SelectionManager {
     const [a, b] = this.selected;
     const isMatch = a.type === b.type;
     this.scene.events.emit('move:made');
+    if (isMatch) {
+      this.scene.events.emit('pair:match', a.id, b.id);
+    }
 
     if (!isMatch) {
+      this.scene.events.emit('pair:mismatch', a.id, b.id);
       a.playWrongSelectionShake(REVEAL_DURATION);
       b.playWrongSelectionShake(REVEAL_DURATION);
     }
@@ -71,6 +76,9 @@ export class SelectionManager {
 
         this.board.refreshAccessibility();
         this.recordMove('match', a, b, [a.id, b.id], revealCandidateIds);
+        if (revealCandidates.length > 0) {
+          this.scene.events.emit('layer:uncover', revealCandidates.length);
+        }
 
         if (this.board.isCleared()) {
           this.state = GameState.IDLE;

@@ -34,6 +34,17 @@ type GameSceneStartData = {
   levelId?: string;
 };
 
+const SFX_ASSETS = {
+  tileSelect: { key: 'sfx_tile_select', path: '/assets/audio/sfx/tile_select.ogg', volume: 0.34 },
+  pairMatch: { key: 'sfx_pair_match', path: '/assets/audio/sfx/pair_match.ogg', volume: 0.46 },
+  pairMismatch: { key: 'sfx_pair_mismatch', path: '/assets/audio/sfx/pair_mismatch.ogg', volume: 0.42 },
+  layerUncover: { key: 'sfx_layer_uncover', path: '/assets/audio/sfx/layer_uncover.ogg', volume: 0.4 },
+  boardRotate: { key: 'sfx_board_rotate', path: '/assets/audio/sfx/board_rotate_whoosh.ogg', volume: 0.5 },
+  hintReveal: { key: 'sfx_hint_reveal', path: '/assets/audio/sfx/hint_reveal.ogg', volume: 0.38 },
+  undoRewind: { key: 'sfx_undo_rewind', path: '/assets/audio/sfx/undo_rewind.ogg', volume: 0.45 },
+  puzzleComplete: { key: 'sfx_puzzle_complete', path: '/assets/audio/sfx/puzzle_complete.ogg', volume: 0.5 },
+} as const;
+
 export class GameScene extends Phaser.Scene {
   private board!: Board;
   private selectionManager!: SelectionManager;
@@ -123,6 +134,29 @@ export class GameScene extends Phaser.Scene {
         `/assets/backgrounds/${theme.backgroundFilename}`,
       );
     }
+
+    this.preloadSfxAssets();
+  }
+
+  private preloadSfxAssets(): void {
+    for (const asset of Object.values(SFX_ASSETS)) {
+      if (!this.cache.audio.exists(asset.key)) {
+        this.load.audio(asset.key, asset.path);
+      }
+    }
+  }
+
+  private playSfx(
+    asset: (typeof SFX_ASSETS)[keyof typeof SFX_ASSETS],
+    config?: Phaser.Types.Sound.SoundConfig,
+  ): void {
+    if (!this.settingsState.sfx) return;
+    if (!this.cache.audio.exists(asset.key)) return;
+
+    this.sound.play(asset.key, {
+      volume: asset.volume,
+      ...config,
+    });
   }
 
   create(data?: GameSceneStartData): void {
@@ -167,6 +201,10 @@ export class GameScene extends Phaser.Scene {
     this.events.on('match:complete', this.handleMatchComplete, this);
     this.events.on('mismatch:reset', this.handleMismatchReset, this);
     this.events.on('undo:applied', this.handleUndoApplied, this);
+    this.events.on('tile:selected', this.handleTileSelected, this);
+    this.events.on('pair:match', this.handlePairMatch, this);
+    this.events.on('pair:mismatch', this.handlePairMismatch, this);
+    this.events.on('layer:uncover', this.handleLayerUncover, this);
     this.syncUndoButtonState();
     this.syncHintButtonState();
     this.evaluateStalemate();
@@ -187,6 +225,22 @@ export class GameScene extends Phaser.Scene {
     this.syncHintButtonState();
   }
 
+  private handleTileSelected(): void {
+    this.playSfx(SFX_ASSETS.tileSelect);
+  }
+
+  private handlePairMatch(): void {
+    this.playSfx(SFX_ASSETS.pairMatch);
+  }
+
+  private handlePairMismatch(): void {
+    this.playSfx(SFX_ASSETS.pairMismatch);
+  }
+
+  private handleLayerUncover(): void {
+    this.playSfx(SFX_ASSETS.layerUncover);
+  }
+
   private handleBoardCleared(): void {
     this.successfulMatchCount = 0;
     this.rotationPending = false;
@@ -195,6 +249,7 @@ export class GameScene extends Phaser.Scene {
     this.toggleSettingsMenu(false);
     this.syncUndoButtonState();
     this.syncHintButtonState();
+    this.playSfx(SFX_ASSETS.puzzleComplete);
     const completion = recordLevelCompletion(this.activeLevel.id, this.moveCount);
     this.showLevelCompleteOverlay(completion.bestMoves);
   }
@@ -319,6 +374,7 @@ export class GameScene extends Phaser.Scene {
     this.syncHintButtonState();
 
     this.playRotationTelegraph(() => {
+      this.playSfx(SFX_ASSETS.boardRotate);
       const started = this.board.rotateLayoutByHalfTurn(ROTATION_ANIM_DURATION, () => {
         this.rotationInProgress = false;
         this.input.enabled = !this.hintInProgress;
@@ -464,6 +520,7 @@ export class GameScene extends Phaser.Scene {
     this.input.enabled = false;
     this.syncHintButtonState();
     this.syncUndoButtonState();
+    this.playSfx(SFX_ASSETS.hintReveal);
 
     const [first, second] = hintPair;
     first.playHintPulse(HINT_REVEAL_DURATION);
@@ -488,6 +545,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     this.hideStalemateOverlay();
+    this.playSfx(SFX_ASSETS.undoRewind);
     this.selectionManager.undoLastMove();
   }
 
@@ -553,6 +611,10 @@ export class GameScene extends Phaser.Scene {
     this.events.off('match:complete', this.handleMatchComplete, this);
     this.events.off('mismatch:reset', this.handleMismatchReset, this);
     this.events.off('undo:applied', this.handleUndoApplied, this);
+    this.events.off('tile:selected', this.handleTileSelected, this);
+    this.events.off('pair:match', this.handlePairMatch, this);
+    this.events.off('pair:mismatch', this.handlePairMismatch, this);
+    this.events.off('layer:uncover', this.handleLayerUncover, this);
     this.rotationTelegraphTimer?.remove(false);
     this.rotationTelegraphTimer = undefined;
     this.tweens.killTweensOf([
