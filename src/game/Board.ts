@@ -243,10 +243,9 @@ export class Board {
 
         const hasBottomNeighbor = this.hasTileAt(layerIndex, tile.gridX, tile.gridY + 1);
         const hasRightNeighbor = this.hasTileAt(layerIndex, tile.gridX + 1, tile.gridY);
-        const hasTopNeighbor = this.hasTileAt(layerIndex, tile.gridX, tile.gridY - 1);
-        const hasTopRightNeighbor = this.hasTileAt(layerIndex, tile.gridX + 1, tile.gridY - 1);
         const rightTopCoveredByUpper = this.hasUpperCoverAtRightTop(tile);
-        const showRightTopEdge = !hasTopNeighbor && !hasTopRightNeighbor && !rightTopCoveredByUpper;
+        // Keep top-face borders wrapping onto right faces; only suppress if physically covered.
+        const showRightTopEdge = !rightTopCoveredByUpper;
         tile.setExtrusionVisibility(
           !hasBottomNeighbor,
           !hasRightNeighbor,

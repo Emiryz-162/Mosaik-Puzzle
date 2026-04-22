@@ -536,12 +536,21 @@ export class Tile implements ITileData {
 
     const outerRight = faceRight + this.currentRightThickness;
     const outerBottom = faceBottom + this.currentBottomThickness;
+    const rightFaceTopOuterY = faceTop + this.currentBottomThickness;
 
     this.sideMesh.setAlpha(ACCESSIBLE_ALPHA);
     this.sideMesh.fillStyle(sideColor, 1);
 
     if (this.showRightExtrusion) {
-      this.sideMesh.fillRect(faceRight, faceTop, this.currentRightThickness, outerBottom - faceTop);
+      this.sideMesh.fillPoints(
+        [
+          new Phaser.Math.Vector2(faceRight, faceTop),
+          new Phaser.Math.Vector2(outerRight, rightFaceTopOuterY),
+          new Phaser.Math.Vector2(outerRight, outerBottom),
+          new Phaser.Math.Vector2(faceRight, faceBottom),
+        ],
+        true,
+      );
     }
 
     if (this.showBottomExtrusion) {
@@ -563,17 +572,39 @@ export class Tile implements ITileData {
 
     if (this.showRightExtrusion) {
       if (this.showRightOuterEdge) {
-        this.sideMesh.fillRect(outerRight - frameWidth, faceTop, frameWidth, outerBottom - faceTop);
+        this.sideMesh.fillRect(outerRight - frameWidth, rightFaceTopOuterY, frameWidth, outerBottom - rightFaceTopOuterY);
       }
 
       if (this.showRightTopEdge) {
-        this.sideMesh.fillRect(faceRight, faceTop, outerRight - faceRight, frameWidth);
+        this.drawAngledBorder(faceRight, faceTop, outerRight, rightFaceTopOuterY, frameWidth);
       }
 
       if (!this.showBottomExtrusion) {
-        this.sideMesh.fillRect(faceRight, outerBottom - frameWidth, outerRight - faceRight, frameWidth);
+        this.drawAngledBorder(faceRight, faceBottom, outerRight, outerBottom, frameWidth);
       }
     }
+  }
+
+  private drawAngledBorder(startX: number, startY: number, endX: number, endY: number, width: number): void {
+    const dx = endX - startX;
+    const dy = endY - startY;
+    const length = Math.hypot(dx, dy);
+    if (length <= 0.001) return;
+
+    const halfWidth = Math.max(0.5, width / 2);
+    const normalX = -(dy / length) * halfWidth;
+    const normalY = (dx / length) * halfWidth;
+
+    this.sideMesh.fillStyle(FRAME_COLOR, 1);
+    this.sideMesh.fillPoints(
+      [
+        new Phaser.Math.Vector2(startX + normalX, startY + normalY),
+        new Phaser.Math.Vector2(endX + normalX, endY + normalY),
+        new Phaser.Math.Vector2(endX - normalX, endY - normalY),
+        new Phaser.Math.Vector2(startX - normalX, startY - normalY),
+      ],
+      true,
+    );
   }
 
   private updateRenderDepths(): void {
