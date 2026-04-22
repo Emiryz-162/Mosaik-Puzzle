@@ -537,6 +537,8 @@ export class Tile implements ITileData {
     const outerRight = faceRight + this.currentRightThickness;
     const outerBottom = faceBottom + this.currentBottomThickness;
     const rightFaceTopOuterY = faceTop + this.currentBottomThickness;
+    const bottomLeft = faceLeft + this.currentRightThickness;
+    const bottomRight = faceRight + this.currentRightThickness;
 
     this.sideMesh.setAlpha(ACCESSIBLE_ALPHA);
     this.sideMesh.fillStyle(sideColor, 1);
@@ -554,20 +556,23 @@ export class Tile implements ITileData {
     }
 
     if (this.showBottomExtrusion) {
-      const bottomRight = this.showRightExtrusion ? outerRight : faceRight;
-      this.sideMesh.fillRect(faceLeft, faceBottom, bottomRight - faceLeft, this.currentBottomThickness);
+      this.sideMesh.fillPoints(
+        [
+          new Phaser.Math.Vector2(faceLeft, faceBottom),
+          new Phaser.Math.Vector2(faceRight, faceBottom),
+          new Phaser.Math.Vector2(bottomRight, outerBottom),
+          new Phaser.Math.Vector2(bottomLeft, outerBottom),
+        ],
+        true,
+      );
     }
 
     this.sideMesh.fillStyle(FRAME_COLOR, 1);
 
     if (this.showBottomExtrusion) {
-      const bottomRight = this.showRightExtrusion ? outerRight : faceRight;
-      this.sideMesh.fillRect(faceLeft, faceBottom, frameWidth, outerBottom - faceBottom);
-      this.sideMesh.fillRect(faceLeft, outerBottom - frameWidth, bottomRight - faceLeft, frameWidth);
-
-      if (!this.showRightExtrusion) {
-        this.sideMesh.fillRect(faceRight - frameWidth, faceBottom, frameWidth, outerBottom - faceBottom);
-      }
+      this.drawAngledBorder(faceLeft, faceBottom, bottomLeft, outerBottom, frameWidth);
+      this.drawAngledBorder(faceRight, faceBottom, bottomRight, outerBottom, frameWidth);
+      this.sideMesh.fillRect(bottomLeft, outerBottom - frameWidth, bottomRight - bottomLeft, frameWidth);
     }
 
     if (this.showRightExtrusion) {
