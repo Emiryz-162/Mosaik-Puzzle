@@ -1,6 +1,7 @@
 import * as Phaser from 'phaser';
 import { DEFAULT_LEVEL_ID, getDefaultLevel, getLevelById, listLevels } from '../levels/catalog';
 import type { LevelDefinition } from '../levels/types';
+import { MAIN_MENU_BACKGROUND_FILENAME } from '../config';
 
 type MainMenuStartData = {
   levelId?: string;
@@ -15,6 +16,8 @@ type LevelListRowUI = {
 const LEVEL_GRID_COLUMNS = 5;
 
 export class MainMenuScene extends Phaser.Scene {
+  private static readonly MENU_BACKGROUND_KEY = 'main_menu_background';
+
   private background!: Phaser.GameObjects.Image;
   private titleText!: Phaser.GameObjects.Text;
   private playButtonBg!: Phaser.GameObjects.Rectangle;
@@ -49,8 +52,11 @@ export class MainMenuScene extends Phaser.Scene {
   }
 
   preload(): void {
-    if (!this.textures.exists('game_background')) {
-      this.load.image('game_background', '/assets/backgrounds/Gemini_Generated_Image_oajmzxoajmzxoajm.png');
+    if (!this.textures.exists(MainMenuScene.MENU_BACKGROUND_KEY)) {
+      this.load.image(
+        MainMenuScene.MENU_BACKGROUND_KEY,
+        `/assets/backgrounds/${MAIN_MENU_BACKGROUND_FILENAME}`,
+      );
     }
   }
 
@@ -67,7 +73,7 @@ export class MainMenuScene extends Phaser.Scene {
     this.selectedLevelIndex = requestedIndex >= 0 ? requestedIndex : 0;
 
     const { width, height } = this.scale.gameSize;
-    this.background = this.add.image(width / 2, height / 2, 'game_background').setDepth(-100);
+    this.background = this.add.image(width / 2, height / 2, MainMenuScene.MENU_BACKGROUND_KEY).setDepth(-100);
     this.background.setScrollFactor(0);
 
     this.titleText = this.add.text(0, 0, 'Mosaik', {

@@ -86,6 +86,7 @@ export class GameScene extends Phaser.Scene {
   private hintInProgress: boolean = false;
   private rotationTelegraphTimer?: Phaser.Time.TimerEvent;
   private preloadLevelId: string = DEFAULT_LEVEL_ID;
+  private preloadThemeBackgroundKey: string = `theme_background_${TILE_THEME_SEQUENCE[0].folder}`;
   private settingsState: Record<SettingKey, boolean> = {
     music: true,
     sfx: true,
@@ -105,6 +106,7 @@ export class GameScene extends Phaser.Scene {
     const preloadLevelIndex = levels.findIndex(level => level.id === this.preloadLevelId);
     const normalizedLevelIndex = preloadLevelIndex >= 0 ? preloadLevelIndex : 0;
     const theme = TILE_THEME_SEQUENCE[normalizedLevelIndex % TILE_THEME_SEQUENCE.length];
+    this.preloadThemeBackgroundKey = `theme_background_${theme.folder}`;
 
     for (const type of TILE_TYPES) {
       const typeSuffix = type.split('_').pop() ?? '01';
@@ -115,8 +117,11 @@ export class GameScene extends Phaser.Scene {
       this.load.image(type, `/assets/tiles/${theme.folder}/${themeTextureName}.png`);
     }
 
-    if (!this.textures.exists('game_background')) {
-      this.load.image('game_background', '/assets/backgrounds/Gemini_Generated_Image_oajmzxoajmzxoajm.png');
+    if (!this.textures.exists(this.preloadThemeBackgroundKey)) {
+      this.load.image(
+        this.preloadThemeBackgroundKey,
+        `/assets/backgrounds/${theme.backgroundFilename}`,
+      );
     }
   }
 
@@ -142,7 +147,7 @@ export class GameScene extends Phaser.Scene {
     this.activeLevel = this.availableLevels[this.activeLevelIndex];
 
     const { width, height } = this.scale.gameSize;
-    this.background = this.add.image(width / 2, height / 2, 'game_background').setDepth(-100);
+    this.background = this.add.image(width / 2, height / 2, this.preloadThemeBackgroundKey).setDepth(-100);
     this.background.setScrollFactor(0);
 
     this.board = new Board(this, (tile) => this.selectionManager.onTileClick(tile));

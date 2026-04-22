@@ -7,10 +7,11 @@ export const TILE_STEP = TILE_SIZE + TILE_GAP;
 export const TILE_FACE_WIDTH_RATIO = 0.76;
 export const TILE_FACE_HEIGHT_RATIO = 1.02;
 export const TILE_THEME_SEQUENCE = [
-  { folder: 'nature', tilePrefix: 'nature', label: 'Nature' },
-  { folder: 'traditional', tilePrefix: 'traditional', label: 'Traditional' },
-  { folder: 'masks', tilePrefix: 'mask', label: 'Masks' },
+  { folder: 'nature', tilePrefix: 'nature', label: 'Nature', backgroundFilename: 'nature.png' },
+  { folder: 'traditional', tilePrefix: 'traditional', label: 'Traditional', backgroundFilename: 'traditional.png' },
+  { folder: 'masks', tilePrefix: 'mask', label: 'Masks', backgroundFilename: 'mask.png' },
 ] as const;
+export const MAIN_MENU_BACKGROUND_FILENAME = 'mainmenu.png';
 
 // 3D depth effect: each upper layer is shifted this many px toward upper-right
 export const LAYER_SHADOW_X = 10;
