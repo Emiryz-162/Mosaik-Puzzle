@@ -1,7 +1,7 @@
 ﻿import * as Phaser from 'phaser';
 import { DEFAULT_LEVEL_ID, getDefaultLevel, getLevelById, listLevels } from '../levels/catalog';
 import { MAIN_MENU_BACKGROUND_FILENAME } from '../config';
-import type { LevelDefinition, LevelDifficulty } from '../levels/types';
+import type { LevelDefinition } from '../levels/types';
 import { getAllLevelProgress, type LevelProgress } from '../progress/levelProgress';
 
 type MainMenuStartData = {
@@ -35,11 +35,10 @@ type PanelButtonUI = {
 type LevelListRowUI = {
   levelIndex: number;
   bg: Phaser.GameObjects.Rectangle;
-  indexText: Phaser.GameObjects.Text;
-  nameText: Phaser.GameObjects.Text;
-  difficultyText: Phaser.GameObjects.Text;
+  numberText: Phaser.GameObjects.Text;
   completionDot: Phaser.GameObjects.Arc;
   completionMark: Phaser.GameObjects.Text;
+  completed: boolean;
 };
 
 type SettingsRowUI = {
@@ -83,12 +82,6 @@ const DEFAULT_MENU_SETTINGS: Record<MenuSettingKey, boolean> = {
   sfx: true,
   zenParticles: true,
   cinematicMotion: true,
-};
-
-const DIFFICULTY_LABELS: Record<LevelDifficulty, string> = {
-  easy: 'Easy',
-  medium: 'Medium',
-  hard: 'Hard',
 };
 
 const LEVEL_SETTING_COPY: Array<{ key: MenuSettingKey; label: string; description: string }> = [
@@ -168,11 +161,6 @@ const buildMenuTheme = (): MenuTheme => {
   };
 };
 
-const truncateLabel = (value: string, maxChars: number): string => {
-  if (value.length <= maxChars) return value;
-  return `${value.slice(0, Math.max(0, maxChars - 3)).trim()}...`;
-};
-
 export class MainMenuScene extends Phaser.Scene {
   private static readonly MENU_BACKGROUND_KEY = 'main_menu_background';
 
@@ -192,6 +180,11 @@ export class MainMenuScene extends Phaser.Scene {
   private logoHalo!: Phaser.GameObjects.Ellipse;
   private logoRing!: Phaser.GameObjects.Graphics;
   private logoTitle!: Phaser.GameObjects.Text;
+  private logoBaseX: number = 0;
+  private logoBaseY: number = 0;
+  private logoMotionPhase: number = 0;
+  private logoMotionTween?: Phaser.Tweens.Tween;
+  private logoRingSpinTween?: Phaser.Tweens.Tween;
 
   private actionPanel!: Phaser.GameObjects.Container;
   private actionPanelBg!: Phaser.GameObjects.Rectangle;
@@ -205,24 +198,31 @@ export class MainMenuScene extends Phaser.Scene {
   private levelPanelBg!: Phaser.GameObjects.Rectangle;
   private levelPanelTitle!: Phaser.GameObjects.Text;
   private levelPanelSelectedText!: Phaser.GameObjects.Text;
-  private levelPanelHintText!: Phaser.GameObjects.Text;
+  private levelListFrame!: Phaser.GameObjects.Rectangle;
+  private levelListViewportArea!: Phaser.GameObjects.Rectangle;
   private levelPanelCloseButton!: PanelButtonUI;
-  private levelPanelStartButton!: PanelButtonUI;
+  private levelPanelPlayButton!: PanelButtonUI;
   private levelListContainer!: Phaser.GameObjects.Container;
   private levelListMaskGraphics!: Phaser.GameObjects.Graphics;
+  private levelListScrollbarTrack!: Phaser.GameObjects.Rectangle;
+  private levelListScrollbarThumb!: Phaser.GameObjects.Rectangle;
   private levelListRows: LevelListRowUI[] = [];
   private levelListViewport: Phaser.Geom.Rectangle = new Phaser.Geom.Rectangle(0, 0, 1, 1);
 
   private levelPanelOpen: boolean = false;
   private levelListScrollOffset: number = 0;
   private levelListMaxScroll: number = 0;
-  private levelListGridColumns: number = 4;
+  private levelListGridColumns: number = 3;
   private levelListItemHeight: number = 74;
   private levelListItemGap: number = 12;
   private levelListTopPadding: number = 8;
   private isLevelListDragging: boolean = false;
   private dragPointerId: number | null = null;
   private lastDragPointerY: number = 0;
+  private levelListContentHeight: number = 0;
+  private isLevelScrollbarDragging: boolean = false;
+  private scrollbarPointerId: number | null = null;
+  private scrollbarDragPointerOffsetY: number = 0;
 
   private settingsOverlay!: Phaser.GameObjects.Rectangle;
   private settingsPanel!: Phaser.GameObjects.Container;
@@ -247,7 +247,7 @@ export class MainMenuScene extends Phaser.Scene {
   }
 
   create(data?: MainMenuStartData): void {
-    this.cameras.main.roundPixels = true;
+    this.cameras.main.roundPixels = false;
     this.theme = buildMenuTheme();
     this.levels = listLevels();
     if (this.levels.length === 0) {
@@ -304,7 +304,7 @@ export class MainMenuScene extends Phaser.Scene {
       0.17,
     ).setDepth(-115);
 
-    const petalCount = 16;
+    const petalCount = 34;
     for (let i = 0; i < petalCount; i++) {
       const petal = this.add.ellipse(0, 0, 10, 6, this.theme.colors.sakura, Phaser.Math.FloatBetween(0.2, 0.48))
         .setDepth(-112)
@@ -356,7 +356,10 @@ export class MainMenuScene extends Phaser.Scene {
     this.levelsButton = this.createMenuButton(
       'Levels',
       'secondary',
-      () => this.toggleLevelPanel(true),
+      () => {
+        const selected = this.levels[this.selectedLevelIndex];
+        this.scene.start('LevelSelectScene', { levelId: selected?.id ?? DEFAULT_LEVEL_ID });
+      },
     );
     this.settingsButton = this.createMenuButton(
       'Settings',
@@ -402,12 +405,10 @@ export class MainMenuScene extends Phaser.Scene {
       color: this.theme.text.muted,
       align: 'center',
     }).setOrigin(0.5);
-    this.levelPanelHintText = this.add.text(0, 242, 'Press start to play the selected level', {
-      fontFamily: this.theme.fonts.ui,
-      fontSize: '15px',
-      color: this.theme.text.muted,
-      align: 'center',
-    }).setOrigin(0.5);
+    this.levelListFrame = this.add.rectangle(0, 36, 460, 420, this.theme.colors.ink900, 0.38)
+      .setStrokeStyle(2, this.theme.colors.gold, 0.58);
+    this.levelListViewportArea = this.add.rectangle(0, 36, 380, 360, this.theme.colors.ink900, 0.22)
+      .setStrokeStyle(1, this.theme.colors.gold, 0.35);
 
     this.levelPanelCloseButton = this.createPanelButton(
       'Close',
@@ -417,48 +418,60 @@ export class MainMenuScene extends Phaser.Scene {
       this.theme.colors.gold,
       () => this.toggleLevelPanel(false),
     );
-    this.levelPanelStartButton = this.createPanelButton(
-      'Start Selected Level',
+    this.levelPanelPlayButton = this.createPanelButton(
+      'Play Level',
       this.theme.colors.vermillion,
       this.theme.colors.gold,
       this.theme.colors.lacquer,
       this.theme.colors.gold,
       () => this.startSelectedLevel(),
     );
+    this.levelListScrollbarTrack = this.add.rectangle(0, 36, 12, 320, this.theme.colors.ink900, 0.56)
+      .setStrokeStyle(1, this.theme.colors.gold, 0.45)
+      .setInteractive({ useHandCursor: true });
+    this.levelListScrollbarThumb = this.add.rectangle(0, 0, 10, 64, this.theme.colors.paperDeep, 0.98)
+      .setStrokeStyle(1, this.theme.colors.gold, 0.9)
+      .setInteractive({ useHandCursor: true });
+
+    this.levelListScrollbarTrack.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      if (!this.levelPanelOpen || this.levelListMaxScroll <= 0) return;
+      if (this.isPointInsideScrollbarThumb(pointer.x, pointer.y)) return;
+      this.scrollLevelListToScrollbarPointer(pointer.y, false);
+    });
+    this.levelListScrollbarThumb.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      if (!this.levelPanelOpen || this.levelListMaxScroll <= 0) return;
+      this.isLevelScrollbarDragging = true;
+      this.scrollbarPointerId = pointer.id;
+      const thumbWorldY = this.levelPanel.y + this.levelListScrollbarThumb.y;
+      this.scrollbarDragPointerOffsetY = pointer.y - thumbWorldY;
+    });
 
     this.levelPanel.add([
       this.levelPanelBg,
       this.levelPanelTitle,
       this.levelPanelSelectedText,
-      this.levelPanelHintText,
+      this.levelListFrame,
+      this.levelListViewportArea,
+      this.levelListScrollbarTrack,
+      this.levelListScrollbarThumb,
       this.levelPanelCloseButton.bg,
       this.levelPanelCloseButton.text,
-      this.levelPanelStartButton.bg,
-      this.levelPanelStartButton.text,
+      this.levelPanelPlayButton.bg,
+      this.levelPanelPlayButton.text,
     ]);
 
     this.levelListContainer = this.add.container(0, 0).setDepth(515).setVisible(false);
-    this.levelListMaskGraphics = this.add.graphics().setDepth(514).setVisible(false);
+    // Dedicated graphics object used only for clipping geometry.
+    this.levelListMaskGraphics = this.make.graphics({ x: 0, y: 0 });
     this.levelListContainer.setMask(this.levelListMaskGraphics.createGeometryMask());
 
     for (let levelIndex = 0; levelIndex < this.levels.length; levelIndex++) {
-      const rowBg = this.add.rectangle(0, 0, 120, 82, this.theme.colors.paperDeep, 0.94)
+      const rowBg = this.add.rectangle(0, 0, 96, 64, this.theme.colors.paperDeep, 0.94)
         .setStrokeStyle(2, this.theme.colors.gold, 0.62)
         .setInteractive({ useHandCursor: true });
-      const indexText = this.add.text(0, -16, String(levelIndex + 1).padStart(2, '0'), {
+      const numberText = this.add.text(0, 0, String(levelIndex + 1).padStart(2, '0'), {
         fontFamily: this.theme.fonts.display,
-        fontSize: '26px',
-        color: this.theme.text.deep,
-      }).setOrigin(0.5).setInteractive({ useHandCursor: true });
-      const nameText = this.add.text(0, 8, this.levels[levelIndex]?.name ?? '', {
-        fontFamily: this.theme.fonts.ui,
-        fontSize: '12px',
-        color: this.theme.text.deep,
-        align: 'center',
-      }).setOrigin(0.5).setInteractive({ useHandCursor: true });
-      const difficultyText = this.add.text(0, 26, '', {
-        fontFamily: this.theme.fonts.ui,
-        fontSize: '11px',
+        fontSize: '28px',
         color: this.theme.text.deep,
       }).setOrigin(0.5).setInteractive({ useHandCursor: true });
       const completionDot = this.add.circle(0, 0, 8, this.theme.colors.jade, 0.88);
@@ -469,27 +482,26 @@ export class MainMenuScene extends Phaser.Scene {
         fontStyle: 'bold',
       }).setOrigin(0.5);
 
-      rowBg.on('pointerdown', () => this.handleLevelRowPressed(levelIndex));
-      indexText.on('pointerdown', () => this.handleLevelRowPressed(levelIndex));
-      nameText.on('pointerdown', () => this.handleLevelRowPressed(levelIndex));
-      difficultyText.on('pointerdown', () => this.handleLevelRowPressed(levelIndex));
+      const onRowPress = (pointer: Phaser.Input.Pointer): void => {
+        if (pointer.getDistance() > 14) return;
+        this.handleLevelRowPressed(levelIndex);
+      };
+      rowBg.on('pointerup', onRowPress);
+      numberText.on('pointerup', onRowPress);
 
       const row: LevelListRowUI = {
         levelIndex,
         bg: rowBg,
-        indexText,
-        nameText,
-        difficultyText,
+        numberText,
         completionDot,
         completionMark,
+        completed: false,
       };
 
       this.levelListRows.push(row);
       this.levelListContainer.add([
         rowBg,
-        indexText,
-        nameText,
-        difficultyText,
+        numberText,
         completionDot,
         completionMark,
       ]);
@@ -772,11 +784,20 @@ export class MainMenuScene extends Phaser.Scene {
     this.persistMenuSettings();
     this.refreshSettingsRows();
 
-    if (key === 'zenParticles') {
-      for (const petal of this.petals) {
-        petal.setVisible(this.menuSettings.zenParticles);
-      }
+    if (key === 'zenParticles' || key === 'cinematicMotion') {
+      this.playAmbientMotion();
     }
+  }
+
+  private applyLogoMotion(phase: number): void {
+    const uiScale = this.getUiScale();
+    const amplitude = Math.max(2, Math.round(6 * uiScale));
+    const driftX = Math.sin(phase * 0.62) * amplitude * 0.22;
+    const driftY = Math.sin(phase) * amplitude;
+
+    this.logoContainer.setPosition(this.logoBaseX + driftX, this.logoBaseY + driftY);
+    this.logoHalo.setAlpha(0.12 + ((Math.sin(phase + Math.PI / 2) + 1) * 0.04));
+    this.centerGlow.setAlpha(0.14 + ((Math.sin(phase - Math.PI / 3) + 1) * 0.035));
   }
 
   private readMenuSettings(): Record<MenuSettingKey, boolean> {
@@ -811,27 +832,42 @@ export class MainMenuScene extends Phaser.Scene {
   }
 
   private playAmbientMotion(): void {
+    this.logoMotionTween?.remove();
+    this.logoRingSpinTween?.remove();
+    this.logoMotionTween = undefined;
+    this.logoRingSpinTween = undefined;
+    this.tweens.killTweensOf([this.logoContainer, this.logoRing, this.logoHalo, this.centerGlow, ...this.petals]);
+
     if (this.menuSettings.cinematicMotion) {
-      this.tweens.add({
-        targets: this.logoContainer,
-        y: this.logoContainer.y + 8,
-        duration: 3600,
-        ease: 'Sine.easeInOut',
-        yoyo: true,
+      this.logoMotionTween = this.tweens.addCounter({
+        from: this.logoMotionPhase,
+        to: this.logoMotionPhase + Math.PI * 2,
+        duration: 5200,
+        ease: 'Linear',
+        repeat: -1,
+        onUpdate: tween => {
+          this.logoMotionPhase = Number(tween.getValue() ?? this.logoMotionPhase);
+          this.applyLogoMotion(this.logoMotionPhase);
+        },
+      });
+      this.logoRingSpinTween = this.tweens.add({
+        targets: this.logoRing,
+        angle: '+=360',
+        duration: 22000,
+        ease: 'Linear',
         repeat: -1,
       });
-      this.tweens.add({
-        targets: this.centerGlow,
-        alpha: 0.28,
-        duration: 3000,
-        ease: 'Sine.easeInOut',
-        yoyo: true,
-        repeat: -1,
-      });
+    } else {
+      this.logoMotionPhase = 0;
+      this.logoContainer.setPosition(this.logoBaseX, this.logoBaseY);
+      this.logoHalo.setAlpha(0.14);
+      this.centerGlow.setAlpha(0.17);
     }
 
     for (const petal of this.petals) {
       petal.setVisible(this.menuSettings.zenParticles);
+      if (!this.menuSettings.zenParticles) continue;
+      this.resetPetal(petal, true);
       this.animatePetal(petal);
     }
   }
@@ -878,8 +914,14 @@ export class MainMenuScene extends Phaser.Scene {
     this.input.off('pointermove', this.handlePointerMove, this);
     this.input.off('pointerup', this.handlePointerUp, this);
     this.input.off('pointerupoutside', this.handlePointerUp, this);
+    this.logoMotionTween?.remove();
+    this.logoRingSpinTween?.remove();
+    this.logoMotionTween = undefined;
+    this.logoRingSpinTween = undefined;
     this.tweens.killTweensOf([
       this.logoContainer,
+      this.logoRing,
+      this.logoHalo,
       this.centerGlow,
       ...this.petals,
       this.levelPanelOverlay,
@@ -906,6 +948,7 @@ export class MainMenuScene extends Phaser.Scene {
 
   private handlePointerDown(pointer: Phaser.Input.Pointer): void {
     if (!this.levelPanelOpen) return;
+    if (this.isPointInsideLevelScrollbar(pointer.x, pointer.y)) return;
     if (!this.isPointInsideLevelListViewport(pointer.x, pointer.y)) return;
 
     this.isLevelListDragging = true;
@@ -914,6 +957,11 @@ export class MainMenuScene extends Phaser.Scene {
   }
 
   private handlePointerMove(pointer: Phaser.Input.Pointer): void {
+    if (this.isLevelScrollbarDragging && this.scrollbarPointerId === pointer.id) {
+      this.scrollLevelListToScrollbarPointer(pointer.y, true);
+      return;
+    }
+
     if (!this.isLevelListDragging) return;
     if (this.dragPointerId !== pointer.id) return;
 
@@ -923,6 +971,11 @@ export class MainMenuScene extends Phaser.Scene {
   }
 
   private handlePointerUp(pointer: Phaser.Input.Pointer): void {
+    if (this.isLevelScrollbarDragging && (this.scrollbarPointerId === null || this.scrollbarPointerId === pointer.id)) {
+      this.isLevelScrollbarDragging = false;
+      this.scrollbarPointerId = null;
+      this.scrollbarDragPointerOffsetY = 0;
+    }
     if (!this.isLevelListDragging) return;
     if (this.dragPointerId !== null && this.dragPointerId !== pointer.id) return;
 
@@ -952,19 +1005,10 @@ export class MainMenuScene extends Phaser.Scene {
   }
 
   private updateSelectedLevelText(): void {
-    const level = this.levels[this.selectedLevelIndex];
-    if (!level) return;
-
-    const difficultyLabel = DIFFICULTY_LABELS[level.difficulty];
+    if (!this.levels[this.selectedLevelIndex]) return;
     this.levelPanelSelectedText.setText(
-      `Selected: ${level.name} (${difficultyLabel})`,
+      `Selected Level: ${String(this.selectedLevelIndex + 1).padStart(2, '0')}`,
     );
-  }
-
-  private getDifficultyAccent(difficulty: LevelDifficulty): number {
-    if (difficulty === 'easy') return this.theme.colors.jade;
-    if (difficulty === 'medium') return this.theme.colors.gold;
-    return this.theme.colors.vermillion;
   }
 
   private refreshLevelListRows(): void {
@@ -974,33 +1018,30 @@ export class MainMenuScene extends Phaser.Scene {
 
       const progress = this.progressByLevelId[level.id];
       const isSelected = row.levelIndex === this.selectedLevelIndex;
-      const accent = this.getDifficultyAccent(level.difficulty);
-      const difficultyLabel = DIFFICULTY_LABELS[level.difficulty];
-
-      row.indexText.setText(String(row.levelIndex + 1).padStart(2, '0'));
-      row.nameText.setText(truncateLabel(level.name, 13));
-      row.difficultyText.setText(difficultyLabel.toUpperCase());
+      row.completed = progress?.completed === true;
+      row.numberText.setText(String(row.levelIndex + 1).padStart(2, '0'));
 
       if (isSelected) {
         row.bg.setFillStyle(this.theme.colors.vermillion, 0.96);
         row.bg.setStrokeStyle(3, this.theme.colors.gold, 1);
-        row.indexText.setColor(this.theme.text.light);
-        row.nameText.setColor(this.theme.text.light);
-        row.difficultyText.setColor(this.theme.text.warm);
+        row.numberText.setColor(this.theme.text.light);
       } else {
         row.bg.setFillStyle(this.theme.colors.paperDeep, progress?.completed ? 0.98 : 0.9);
-        row.bg.setStrokeStyle(2, accent, progress?.completed ? 0.95 : 0.56);
-        row.indexText.setColor(this.theme.text.deep);
-        row.nameText.setColor(progress?.completed ? this.theme.text.deep : '#5f4a39');
-        row.difficultyText.setColor(progress?.completed ? '#513f2f' : '#7f6750');
+        row.bg.setStrokeStyle(
+          2,
+          progress?.completed ? this.theme.colors.jade : this.theme.colors.gold,
+          progress?.completed ? 0.95 : 0.56,
+        );
+        row.numberText.setColor(this.theme.text.deep);
       }
 
       row.completionDot.setFillStyle(
-        progress?.completed ? this.theme.colors.jade : this.theme.colors.ink700,
-        progress?.completed ? 0.94 : 0.34,
+        row.completed ? this.theme.colors.jade : this.theme.colors.ink700,
+        row.completed ? 0.94 : 0.34,
       );
-      row.completionMark.setVisible(progress?.completed === true);
+      row.completionMark.setVisible(row.completed);
     }
+    this.refreshLevelListVisibility();
   }
 
   private toggleLevelPanel(forceOpen?: boolean): void {
@@ -1014,6 +1055,9 @@ export class MainMenuScene extends Phaser.Scene {
     this.levelPanelOpen = targetState;
     this.isLevelListDragging = false;
     this.dragPointerId = null;
+    this.isLevelScrollbarDragging = false;
+    this.scrollbarPointerId = null;
+    this.scrollbarDragPointerOffsetY = 0;
     this.tweens.killTweensOf([this.levelPanelOverlay, this.levelPanel]);
 
     if (targetState) {
@@ -1060,6 +1104,9 @@ export class MainMenuScene extends Phaser.Scene {
         if (!this.levelPanelOpen) {
           this.levelPanel.setVisible(false);
           this.levelListContainer.setVisible(false);
+          for (const row of this.levelListRows) {
+            this.setLevelRowVisibility(row, false);
+          }
         }
       },
     });
@@ -1120,13 +1167,7 @@ export class MainMenuScene extends Phaser.Scene {
   }
 
   private scrollLevelListBy(delta: number): void {
-    if (this.levelListMaxScroll <= 0) return;
-    this.levelListScrollOffset = Phaser.Math.Clamp(
-      this.levelListScrollOffset + delta,
-      0,
-      this.levelListMaxScroll,
-    );
-    this.applyLevelListScroll();
+    this.scrollLevelListTo(this.levelListScrollOffset + delta);
   }
 
   private scrollSelectedLevelIntoView(): void {
@@ -1146,11 +1187,113 @@ export class MainMenuScene extends Phaser.Scene {
   }
 
   private applyLevelListScroll(): void {
-    this.levelListContainer.y = -Math.round(this.levelListScrollOffset);
+    this.levelListContainer.setPosition(
+      this.levelListViewport.x,
+      this.levelListViewport.y - Math.round(this.levelListScrollOffset),
+    );
+    this.updateLevelScrollbarThumb();
+    this.refreshLevelListVisibility();
   }
 
   private isPointInsideLevelListViewport(x: number, y: number): boolean {
     return Phaser.Geom.Rectangle.Contains(this.levelListViewport, x, y);
+  }
+
+  private scrollLevelListTo(offset: number): void {
+    if (this.levelListMaxScroll <= 0) {
+      this.levelListScrollOffset = 0;
+      this.applyLevelListScroll();
+      return;
+    }
+    this.levelListScrollOffset = Phaser.Math.Clamp(offset, 0, this.levelListMaxScroll);
+    this.applyLevelListScroll();
+  }
+
+  private scrollLevelListToScrollbarPointer(pointerY: number, isThumbDrag: boolean): void {
+    if (this.levelListMaxScroll <= 0) return;
+    const trackTop = this.levelPanel.y + this.levelListScrollbarTrack.y - this.levelListScrollbarTrack.displayHeight / 2;
+    const trackHeight = this.levelListScrollbarTrack.displayHeight;
+    const thumbHeight = this.levelListScrollbarThumb.displayHeight;
+    const dragTargetY = isThumbDrag ? pointerY - this.scrollbarDragPointerOffsetY : pointerY;
+    const minThumbCenter = trackTop + thumbHeight / 2;
+    const maxThumbCenter = trackTop + trackHeight - thumbHeight / 2;
+    const clampedThumbCenter = Phaser.Math.Clamp(dragTargetY, minThumbCenter, maxThumbCenter);
+    const thumbTravel = maxThumbCenter - minThumbCenter;
+    const ratio = thumbTravel <= 0 ? 0 : (clampedThumbCenter - minThumbCenter) / thumbTravel;
+    this.scrollLevelListTo(ratio * this.levelListMaxScroll);
+  }
+
+  private updateLevelScrollbarThumb(): void {
+    const trackHeight = this.levelListScrollbarTrack.displayHeight;
+    const thumbWidth = this.levelListScrollbarThumb.displayWidth;
+    const trackTopLocal = this.levelListScrollbarTrack.y - trackHeight / 2;
+
+    if (this.levelListMaxScroll <= 0 || this.levelListContentHeight <= 0) {
+      this.levelListScrollbarThumb.setVisible(this.levelPanelOpen);
+      this.levelListScrollbarThumb.setSize(thumbWidth, trackHeight);
+      this.levelListScrollbarThumb.setDisplaySize(thumbWidth, trackHeight);
+      this.levelListScrollbarThumb.setY(this.levelListScrollbarTrack.y);
+      return;
+    }
+
+    const viewportRatio = Phaser.Math.Clamp(
+      this.levelListViewport.height / this.levelListContentHeight,
+      0.12,
+      1,
+    );
+    const thumbHeight = Math.max(24, Math.round(trackHeight * viewportRatio));
+    const thumbTravel = Math.max(0, trackHeight - thumbHeight);
+    const scrollRatio = this.levelListMaxScroll <= 0 ? 0 : this.levelListScrollOffset / this.levelListMaxScroll;
+    const thumbY = trackTopLocal + thumbHeight / 2 + thumbTravel * scrollRatio;
+
+    this.levelListScrollbarThumb.setVisible(this.levelPanelOpen);
+    this.levelListScrollbarThumb.setSize(thumbWidth, thumbHeight);
+    this.levelListScrollbarThumb.setDisplaySize(thumbWidth, thumbHeight);
+    this.levelListScrollbarThumb.setY(Math.round(thumbY));
+  }
+
+  private isPointInsideLevelScrollbar(x: number, y: number): boolean {
+    const trackBounds = this.levelListScrollbarTrack.getBounds();
+    const thumbBounds = this.levelListScrollbarThumb.getBounds();
+    return trackBounds.contains(x, y) || thumbBounds.contains(x, y);
+  }
+
+  private isPointInsideScrollbarThumb(x: number, y: number): boolean {
+    return this.levelListScrollbarThumb.getBounds().contains(x, y);
+  }
+
+  private refreshLevelListVisibility(): void {
+    const isVisible = this.levelPanelOpen;
+    this.levelListViewportArea.setVisible(isVisible);
+    this.levelListScrollbarTrack.setVisible(isVisible);
+    this.levelListScrollbarThumb.setVisible(isVisible);
+    if (!isVisible) {
+      for (const row of this.levelListRows) {
+        this.setLevelRowVisibility(row, false);
+      }
+      return;
+    }
+
+    // Mirror the "scroll-body only" rendering model from connect-puzzle:
+    // rows are rendered only while intersecting the dedicated viewport band.
+    const clipInset = 2;
+    const viewportTop = this.levelListViewport.y + clipInset;
+    const viewportBottom = this.levelListViewport.y + this.levelListViewport.height - clipInset;
+    for (const row of this.levelListRows) {
+      const worldY = this.levelListContainer.y + row.bg.y;
+      const halfH = row.bg.displayHeight / 2;
+      const intersectsViewportY =
+        worldY + halfH >= viewportTop &&
+        worldY - halfH <= viewportBottom;
+      this.setLevelRowVisibility(row, intersectsViewportY);
+    }
+  }
+
+  private setLevelRowVisibility(row: LevelListRowUI, visible: boolean): void {
+    row.bg.setVisible(visible);
+    row.numberText.setVisible(visible);
+    row.completionDot.setVisible(visible);
+    row.completionMark.setVisible(visible && row.completed);
   }
 
   private getUiScale(): number {
@@ -1216,7 +1359,9 @@ export class MainMenuScene extends Phaser.Scene {
       ),
     );
 
-    this.logoContainer.setPosition(width / 2, logoY);
+    this.logoBaseX = width / 2;
+    this.logoBaseY = logoY;
+    this.logoContainer.setPosition(this.logoBaseX, this.logoBaseY);
     this.logoHalo.setSize(ringRadius * 2.4, ringRadius * 1.4);
 
     this.logoRing.clear();
@@ -1237,6 +1382,10 @@ export class MainMenuScene extends Phaser.Scene {
       ),
     );
     this.logoTitle.setFontSize(`${titleSize}px`);
+
+    if (this.menuSettings.cinematicMotion) {
+      this.applyLogoMotion(this.logoMotionPhase);
+    }
   }
 
   private layoutActionPanel(width: number, height: number): void {
@@ -1309,46 +1458,50 @@ export class MainMenuScene extends Phaser.Scene {
     const isShortViewport = logicalHeight < 560;
 
     const panelWidth = Phaser.Math.Clamp(
-      Math.round(width * (isPhone ? 0.94 : 0.9)),
-      ui(isPhone ? 300 : 340),
-      ui(920),
+      Math.round(width * (isPhone ? 0.92 : 0.76)),
+      ui(isPhone ? 280 : 420),
+      ui(800),
     );
     const panelHeight = Phaser.Math.Clamp(
-      Math.round(height * (isShortViewport ? 0.92 : 0.86)),
-      ui(isShortViewport ? 320 : 360),
-      ui(820),
+      Math.round(height * (isShortViewport ? 0.93 : 0.88)),
+      ui(isShortViewport ? 320 : 400),
+      ui(780),
     );
     this.levelPanel.setPosition(width / 2, height / 2);
     this.levelPanelBg.setSize(panelWidth, panelHeight);
     this.levelPanelBg.setDisplaySize(panelWidth, panelHeight);
 
-    const titleY = -panelHeight / 2 + Phaser.Math.Clamp(Math.round(panelHeight * 0.11), ui(36), ui(70));
+    const topPadding = Phaser.Math.Clamp(Math.round(panelHeight * 0.08), ui(30), ui(56));
+    const sidePadding = Phaser.Math.Clamp(Math.round(panelWidth * 0.065), ui(12), ui(30));
+
+    const titleY = -panelHeight / 2 + topPadding;
     this.levelPanelTitle.setPosition(0, titleY);
     this.levelPanelTitle.setFontSize(
-      `${Phaser.Math.Clamp(Math.round(panelHeight * 0.065), ui(isPhone ? 22 : 26), ui(48))}px`,
+      `${Phaser.Math.Clamp(Math.round(panelHeight * 0.06), ui(isPhone ? 20 : 24), ui(42))}px`,
     );
 
+    const selectedY = titleY + Phaser.Math.Clamp(Math.round(panelHeight * 0.08), ui(24), ui(44));
     this.levelPanelSelectedText.setPosition(
       0,
-      titleY + Phaser.Math.Clamp(Math.round(panelHeight * 0.08), ui(28), ui(52)),
+      selectedY,
     );
     this.levelPanelSelectedText.setFontSize(
-      `${Phaser.Math.Clamp(Math.round(panelHeight * 0.032), ui(isPhone ? 12 : 14), ui(24))}px`,
+      `${Phaser.Math.Clamp(Math.round(panelHeight * 0.03), ui(isPhone ? 11 : 13), ui(20))}px`,
     );
 
     const closeWidth = Phaser.Math.Clamp(
-      Math.round(panelWidth * 0.18),
-      ui(isPhone ? 82 : 94),
-      ui(146),
+      Math.round(panelWidth * 0.2),
+      ui(isPhone ? 80 : 90),
+      ui(136),
     );
     const closeHeight = Phaser.Math.Clamp(
-      Math.round(panelHeight * 0.085),
-      ui(isPhone ? 34 : 38),
-      ui(58),
+      Math.round(panelHeight * 0.088),
+      ui(isPhone ? 34 : 36),
+      ui(56),
     );
     this.levelPanelCloseButton.bg.setPosition(
-      panelWidth / 2 - closeWidth / 2 - ui(18),
-      titleY + Math.round(closeHeight * 0.08),
+      panelWidth / 2 - closeWidth / 2 - sidePadding,
+      titleY + Math.round(closeHeight * 0.02),
     );
     this.levelPanelCloseButton.bg.setSize(closeWidth, closeHeight);
     this.levelPanelCloseButton.bg.setDisplaySize(closeWidth, closeHeight);
@@ -1360,100 +1513,112 @@ export class MainMenuScene extends Phaser.Scene {
       `${Phaser.Math.Clamp(Math.round(closeHeight * 0.38), ui(14), ui(22))}px`,
     );
 
-    const startWidth = Phaser.Math.Clamp(
-      Math.round(panelWidth * (isPhone ? 0.58 : 0.42)),
-      ui(isPhone ? 160 : 180),
-      ui(360),
+    const playWidth = Phaser.Math.Clamp(
+      Math.round(panelWidth * (isPhone ? 0.56 : 0.44)),
+      ui(isPhone ? 150 : 170),
+      ui(320),
     );
-    const startHeight = Phaser.Math.Clamp(
-      Math.round(panelHeight * 0.09),
-      ui(isPhone ? 36 : 40),
-      ui(64),
+    const playHeight = Phaser.Math.Clamp(
+      Math.round(panelHeight * 0.094),
+      ui(isPhone ? 34 : 38),
+      ui(60),
     );
-    this.levelPanelStartButton.bg.setPosition(0, panelHeight / 2 - startHeight * 0.86);
-    this.levelPanelStartButton.bg.setSize(startWidth, startHeight);
-    this.levelPanelStartButton.bg.setDisplaySize(startWidth, startHeight);
-    this.levelPanelStartButton.text.setPosition(
-      this.levelPanelStartButton.bg.x,
-      this.levelPanelStartButton.bg.y,
+    const playY = panelHeight / 2 - ui(16) - playHeight / 2;
+    this.levelPanelPlayButton.bg.setPosition(0, playY);
+    this.levelPanelPlayButton.bg.setSize(playWidth, playHeight);
+    this.levelPanelPlayButton.bg.setDisplaySize(playWidth, playHeight);
+    this.levelPanelPlayButton.text.setPosition(
+      this.levelPanelPlayButton.bg.x,
+      this.levelPanelPlayButton.bg.y,
     );
-    this.levelPanelStartButton.text.setFontSize(
-      `${Phaser.Math.Clamp(Math.round(startHeight * 0.36), ui(14), ui(24))}px`,
-    );
-    this.levelPanelHintText.setPosition(0, this.levelPanelStartButton.bg.y - Math.round(startHeight * 0.9));
-    this.levelPanelHintText.setFontSize(
-      `${Phaser.Math.Clamp(Math.round(startHeight * 0.3), ui(isPhone ? 10 : 12), ui(18))}px`,
+    this.levelPanelPlayButton.text.setFontSize(
+      `${Phaser.Math.Clamp(Math.round(playHeight * 0.37), ui(13), ui(23))}px`,
     );
 
-    const panelLeft = width / 2 - panelWidth / 2;
-    const panelTop = height / 2 - panelHeight / 2;
-    const viewportPadX = Phaser.Math.Clamp(
-      Math.round(panelWidth * 0.05),
-      ui(isPhone ? 10 : 14),
-      ui(34),
-    );
-    const headerHeight = Phaser.Math.Clamp(
-      Math.round(panelHeight * (isShortViewport ? 0.28 : 0.24)),
-      ui(isShortViewport ? 86 : 96),
-      ui(170),
-    );
-    const footerHeight = Phaser.Math.Clamp(
-      Math.round(panelHeight * (isShortViewport ? 0.26 : 0.23)),
-      ui(isShortViewport ? 82 : 94),
-      ui(170),
-    );
-    const viewportX = panelLeft + viewportPadX;
-    const viewportY = panelTop + headerHeight;
-    const viewportWidth = panelWidth - viewportPadX * 2;
-    const viewportHeight = Math.max(ui(120), panelHeight - headerHeight - footerHeight);
+    const frameTopLocal = selectedY + ui(18);
+    const frameBottomLocal = playY - playHeight / 2 - ui(14);
+    const frameHeight = Math.max(ui(136), frameBottomLocal - frameTopLocal);
+    const frameY = Math.round((frameTopLocal + frameBottomLocal) / 2);
+    const frameWidth = Math.max(ui(220), panelWidth - sidePadding * 2);
 
-    this.levelListViewport.setTo(viewportX, viewportY, viewportWidth, viewportHeight);
+    this.levelListFrame.setPosition(0, frameY);
+    this.levelListFrame.setSize(frameWidth, frameHeight);
+    this.levelListFrame.setDisplaySize(frameWidth, frameHeight);
 
-    this.levelListMaskGraphics.clear();
-    this.levelListMaskGraphics.fillStyle(0xffffff, 1);
-    this.levelListMaskGraphics.fillRect(
-      this.levelListViewport.x,
-      this.levelListViewport.y,
-      this.levelListViewport.width,
-      this.levelListViewport.height,
+    const frameLeft = width / 2 + this.levelListFrame.x - frameWidth / 2;
+    const frameTop = height / 2 + this.levelListFrame.y - frameHeight / 2;
+    const frameInset = Phaser.Math.Clamp(
+      Math.round(Math.min(frameWidth, frameHeight) * 0.055),
+      ui(8),
+      ui(16),
     );
-
-    this.levelListGridColumns =
-      logicalWidth < 480
-        ? 2
-        : logicalWidth < 700
-          ? 3
-          : logicalWidth < 1024
-            ? 4
-            : 5;
-    const gridRows = Math.max(1, Math.ceil(this.levelListRows.length / this.levelListGridColumns));
-    const colGap = Phaser.Math.Clamp(Math.round(viewportWidth * 0.02), ui(8), ui(16));
-    const rowGap = Phaser.Math.Clamp(Math.round(viewportHeight * 0.05), ui(10), ui(18));
-    const cardWidthRaw = Math.floor((viewportWidth - colGap * (this.levelListGridColumns - 1)) / this.levelListGridColumns);
-    const cardWidth = Phaser.Math.Clamp(cardWidthRaw, ui(isPhone ? 84 : 92), ui(152));
-    const cardHeight = Phaser.Math.Clamp(Math.round(cardWidth * 0.78), ui(72), ui(110));
-    const gridWidth = cardWidth * this.levelListGridColumns + colGap * (this.levelListGridColumns - 1);
-    const gridStartX = Math.round(viewportX + (viewportWidth - gridWidth) / 2 + cardWidth / 2);
-    const gridStartY = Math.round(viewportY + cardHeight / 2 + ui(8));
-
-    const indexFontSize = Phaser.Math.Clamp(
-      Math.round(cardHeight * 0.33),
-      ui(isPhone ? 15 : 18),
-      ui(34),
-    );
-    const nameFontSize = Phaser.Math.Clamp(
-      Math.round(cardHeight * 0.15),
-      ui(isPhone ? 9 : 10),
-      ui(15),
-    );
-    const difficultyFontSize = Phaser.Math.Clamp(
-      Math.round(cardHeight * 0.14),
-      ui(isPhone ? 8 : 9),
+    const scrollbarWidth = Phaser.Math.Clamp(
+      Math.round(frameWidth * 0.045),
+      ui(8),
       ui(14),
     );
+    const scrollbarGap = Phaser.Math.Clamp(
+      Math.round(frameWidth * 0.025),
+      ui(5),
+      ui(10),
+    );
+    const viewportX = Math.round(frameLeft + frameInset);
+    const viewportY = Math.round(frameTop + frameInset);
+    const viewportWidth = Math.max(ui(104), frameWidth - frameInset * 2 - scrollbarWidth - scrollbarGap);
+    const viewportHeight = Math.max(ui(104), frameHeight - frameInset * 2);
+
+    this.levelListViewport.setTo(viewportX, viewportY, viewportWidth, viewportHeight);
+    this.levelListMaskGraphics.clear();
+    this.levelListMaskGraphics.fillStyle(0xffffff, 1);
+    const maskInset = 1;
+    this.levelListMaskGraphics.fillRect(
+      this.levelListViewport.x + maskInset,
+      this.levelListViewport.y + maskInset,
+      Math.max(1, this.levelListViewport.width - maskInset * 2),
+      Math.max(1, this.levelListViewport.height - maskInset * 2),
+    );
+
+    const viewportAreaLocalX = this.levelListFrame.x - frameWidth / 2 + frameInset + viewportWidth / 2;
+    const viewportAreaLocalY = this.levelListFrame.y;
+    this.levelListViewportArea.setPosition(Math.round(viewportAreaLocalX), Math.round(viewportAreaLocalY));
+    this.levelListViewportArea.setSize(viewportWidth, viewportHeight);
+    this.levelListViewportArea.setDisplaySize(viewportWidth, viewportHeight);
+
+    const scrollbarLocalX = this.levelListFrame.x + frameWidth / 2 - frameInset - scrollbarWidth / 2;
+    this.levelListScrollbarTrack.setPosition(Math.round(scrollbarLocalX), this.levelListFrame.y);
+    this.levelListScrollbarTrack.setSize(scrollbarWidth, viewportHeight);
+    this.levelListScrollbarTrack.setDisplaySize(scrollbarWidth, viewportHeight);
+    this.levelListScrollbarThumb.setX(Math.round(scrollbarLocalX));
+    this.levelListScrollbarThumb.setSize(Math.max(6, scrollbarWidth - ui(2)), this.levelListScrollbarThumb.displayHeight);
+    this.levelListScrollbarThumb.setDisplaySize(Math.max(6, scrollbarWidth - ui(2)), this.levelListScrollbarThumb.displayHeight);
+
+    this.levelListGridColumns = Math.max(1, Math.min(3, this.levels.length));
+    const gridRows = Math.max(1, Math.ceil(this.levelListRows.length / this.levelListGridColumns));
+
+    const contentInsetX = Phaser.Math.Clamp(Math.round(viewportWidth * 0.06), ui(6), ui(14));
+    const contentInsetY = Phaser.Math.Clamp(Math.round(viewportHeight * 0.03), ui(4), ui(10));
+    const contentWidth = Math.max(ui(96), viewportWidth - contentInsetX * 2);
+
+    const colGap = Phaser.Math.Clamp(Math.round(contentWidth * 0.04), ui(4), ui(12));
+    const rowGap = Phaser.Math.Clamp(Math.round(viewportHeight * 0.03), ui(6), ui(12));
+    const cardWidth = Math.max(
+      ui(26),
+      Math.floor((contentWidth - colGap * (this.levelListGridColumns - 1)) / this.levelListGridColumns),
+    );
+    const cardHeight = Phaser.Math.Clamp(Math.round(cardWidth * 0.86), ui(28), ui(86));
+    const gridWidth = cardWidth * this.levelListGridColumns + colGap * (this.levelListGridColumns - 1);
+    const gridStartX = Math.round(contentInsetX + (contentWidth - gridWidth) / 2 + cardWidth / 2);
+
+    this.levelListTopPadding = contentInsetY;
+    const gridStartY = Math.round(this.levelListTopPadding + cardHeight / 2);
+    const numberFontSize = Phaser.Math.Clamp(
+      Math.round(cardHeight * 0.52),
+      ui(isPhone ? 14 : 16),
+      ui(34),
+    );
+
     this.levelListItemHeight = cardHeight;
     this.levelListItemGap = rowGap;
-    this.levelListTopPadding = ui(8);
 
     for (let i = 0; i < this.levelListRows.length; i++) {
       const row = this.levelListRows[i];
@@ -1465,13 +1630,8 @@ export class MainMenuScene extends Phaser.Scene {
       row.bg.setPosition(rowX, rowY);
       row.bg.setSize(cardWidth, cardHeight);
       row.bg.setDisplaySize(cardWidth, cardHeight);
-      row.indexText.setPosition(rowX, rowY - Math.round(cardHeight * 0.2));
-      row.indexText.setFontSize(`${indexFontSize}px`);
-      row.nameText.setPosition(rowX, rowY + Math.round(cardHeight * 0.04));
-      row.nameText.setFontSize(`${nameFontSize}px`);
-      row.nameText.setWordWrapWidth(cardWidth - ui(12), true);
-      row.difficultyText.setPosition(rowX, rowY + Math.round(cardHeight * 0.27));
-      row.difficultyText.setFontSize(`${difficultyFontSize}px`);
+      row.numberText.setPosition(rowX, rowY);
+      row.numberText.setFontSize(`${numberFontSize}px`);
       row.completionDot.setPosition(
         rowX + cardWidth / 2 - Phaser.Math.Clamp(Math.round(cardWidth * 0.11), ui(10), ui(16)),
         rowY - cardHeight / 2 + Phaser.Math.Clamp(Math.round(cardHeight * 0.11), ui(10), ui(16)),
@@ -1481,7 +1641,10 @@ export class MainMenuScene extends Phaser.Scene {
       row.completionMark.setFontSize(`${Phaser.Math.Clamp(Math.round(cardHeight * 0.14), ui(10), ui(16))}px`);
     }
 
-    const contentHeight = gridRows * cardHeight + (gridRows - 1) * rowGap + ui(16);
+    const contentBottomPadding = contentInsetY;
+    const contentHeight =
+      this.levelListTopPadding + gridRows * cardHeight + (gridRows - 1) * rowGap + contentBottomPadding;
+    this.levelListContentHeight = contentHeight;
     this.levelListMaxScroll = Math.max(0, contentHeight - viewportHeight);
     this.levelListScrollOffset = Phaser.Math.Clamp(this.levelListScrollOffset, 0, this.levelListMaxScroll);
     this.applyLevelListScroll();
@@ -1600,4 +1763,3 @@ export class MainMenuScene extends Phaser.Scene {
     }
   }
 }
-

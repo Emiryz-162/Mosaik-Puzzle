@@ -1,5 +1,6 @@
 import * as Phaser from 'phaser';
 import { GameScene } from './scenes/GameScene';
+import { LevelSelectScene } from './scenes/LevelSelectScene';
 import { MainMenuScene } from './scenes/MainMenuScene';
 
 const MAX_RENDER_DPR = 3;
@@ -26,7 +27,7 @@ const createConfig = (): Phaser.Types.Core.GameConfig => {
     height: Math.max(1, Math.round(height * dpr)),
     autoRound: true,
     backgroundColor: '#16213e',
-    scene: [MainMenuScene, GameScene],
+    scene: [MainMenuScene, LevelSelectScene, GameScene],
     parent: 'game-root',
     scale: {
       mode: Phaser.Scale.NONE,
