@@ -727,7 +727,12 @@ export class GameScene extends Phaser.Scene {
     this.settingsCloseBg.on('pointerdown', () => this.toggleSettingsMenu(false));
     this.settingsCloseText.on('pointerdown', () => this.toggleSettingsMenu(false));
 
-    this.settingsPanel.add([this.settingsPanelBg, this.settingsTitle, this.settingsCloseBg, this.settingsCloseText]);
+    this.settingsPanel.add([
+      this.settingsPanelBg,
+      this.settingsTitle,
+      this.settingsCloseBg,
+      this.settingsCloseText,
+    ]);
 
     this.stalemateOverlay = this.add.rectangle(0, 0, 10, 10, 0x000000, 0.64)
       .setDepth(520)

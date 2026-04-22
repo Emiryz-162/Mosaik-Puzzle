@@ -668,7 +668,6 @@ export class MainMenuScene extends Phaser.Scene {
     bg.on('pointerout', () => applyHover(false));
     bg.on('pointerdown', () => onPress());
     text.on('pointerdown', () => onPress());
-
     return button;
   }
 
