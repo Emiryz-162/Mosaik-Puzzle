@@ -60,6 +60,8 @@ export class Tile implements ITileData {
   private currentFrameWidth: number = 1;
   private showBottomExtrusion: boolean = true;
   private showRightExtrusion: boolean = true;
+  private showRightTopEdge: boolean = true;
+  private showRightOuterEdge: boolean = true;
 
   private sideBottom: Phaser.GameObjects.Rectangle;
   private sideRight: Phaser.GameObjects.Rectangle;
@@ -251,9 +253,16 @@ export class Tile implements ITileData {
     this.hitArea.setDisplaySize(this.currentFaceWidth, this.currentFaceHeight);
   }
 
-  setExtrusionVisibility(showBottom: boolean, showRight: boolean): void {
+  setExtrusionVisibility(
+    showBottom: boolean,
+    showRight: boolean,
+    showRightTopEdge: boolean = true,
+    showRightOuterEdge: boolean = true,
+  ): void {
     this.showBottomExtrusion = showBottom;
     this.showRightExtrusion = showRight;
+    this.showRightTopEdge = showRightTopEdge;
+    this.showRightOuterEdge = showRightOuterEdge;
     this.layoutSideEdges();
     this.updateVisualState();
   }
@@ -533,8 +542,8 @@ export class Tile implements ITileData {
     this.sideJoinCover.setAlpha((this.showBottomExtrusion && this.showRightExtrusion) ? ACCESSIBLE_ALPHA : 0);
     this.sideBottomEdge.setAlpha(this.showBottomExtrusion ? ACCESSIBLE_ALPHA : 0);
     this.sideBottomLeftEdge.setAlpha(this.showBottomExtrusion ? ACCESSIBLE_ALPHA : 0);
-    this.sideRightOuterEdge.setAlpha(this.showRightExtrusion ? ACCESSIBLE_ALPHA : 0);
-    this.sideRightTopEdge.setAlpha(this.showRightExtrusion ? ACCESSIBLE_ALPHA : 0);
+    this.sideRightOuterEdge.setAlpha((this.showRightExtrusion && this.showRightOuterEdge) ? ACCESSIBLE_ALPHA : 0);
+    this.sideRightTopEdge.setAlpha((this.showRightExtrusion && this.showRightTopEdge) ? ACCESSIBLE_ALPHA : 0);
     if (!this.matchConfirmTween) {
       this.matchFlashOverlay.setAlpha(0);
     }

@@ -215,9 +215,56 @@ export class Board {
 
         const hasBottomNeighbor = this.hasTileAt(layerIndex, tile.gridX, tile.gridY + 1);
         const hasRightNeighbor = this.hasTileAt(layerIndex, tile.gridX + 1, tile.gridY);
-        tile.setExtrusionVisibility(!hasBottomNeighbor, !hasRightNeighbor);
+        const hasTopNeighbor = this.hasTileAt(layerIndex, tile.gridX, tile.gridY - 1);
+        const hasTopRightNeighbor = this.hasTileAt(layerIndex, tile.gridX + 1, tile.gridY - 1);
+        const rightTopCoveredByUpper = this.hasUpperCoverAtRightTop(tile);
+        const showRightSideCap = !hasTopNeighbor && !hasTopRightNeighbor && !rightTopCoveredByUpper;
+        tile.setExtrusionVisibility(
+          !hasBottomNeighbor,
+          !hasRightNeighbor,
+          showRightSideCap,
+          showRightSideCap,
+        );
       }
     }
+  }
+
+  private hasUpperCoverAtRightTop(tile: Tile): boolean {
+    const faceRight = tile.worldX + tile.width / 2;
+    const faceTop = tile.worldY - tile.height / 2;
+    const probeSize = 4;
+    const probeHalf = probeSize / 2;
+    const probeX = faceRight + probeHalf;
+    const probeY = faceTop + probeHalf;
+
+    const probeLeft = probeX - probeHalf;
+    const probeRight = probeX + probeHalf;
+    const probeTop = probeY - probeHalf;
+    const probeBottom = probeY + probeHalf;
+
+    for (let upperLayerIndex = 0; upperLayerIndex < tile.layer; upperLayerIndex++) {
+      const upperLayer = this.tiles[upperLayerIndex] ?? [];
+      for (const upperTile of upperLayer) {
+        if (upperTile.isRemoved || upperTile.isRemoving) continue;
+
+        const upperHalfWidth = upperTile.width / 2;
+        const upperHalfHeight = upperTile.height / 2;
+        const upperLeft = upperTile.worldX - upperHalfWidth;
+        const upperRight = upperTile.worldX + upperHalfWidth;
+        const upperTop = upperTile.worldY - upperHalfHeight;
+        const upperBottom = upperTile.worldY + upperHalfHeight;
+
+        const intersects =
+          probeLeft < upperRight &&
+          probeRight > upperLeft &&
+          probeTop < upperBottom &&
+          probeBottom > upperTop;
+
+        if (intersects) return true;
+      }
+    }
+
+    return false;
   }
 
   private hasTileAt(layerIndex: number, gridX: number, gridY: number): boolean {
