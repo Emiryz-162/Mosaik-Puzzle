@@ -3,7 +3,7 @@ import { Tile } from './Tile';
 import {
   CANVAS_WIDTH, CANVAS_HEIGHT,
   TILE_SIZE, TILE_GAP, PYRAMID_LAYERS, PYRAMID_LAYER_SIZES,
-  TILE_TYPES, REVEAL_DURATION, TILE_FACE_WIDTH_RATIO, TILE_FACE_HEIGHT_RATIO,
+  TILE_TYPES, REVEAL_DURATION,
 } from '../config';
 
 export class Board {
@@ -16,8 +16,9 @@ export class Board {
   private tileSize: number = TILE_SIZE;
   private tileGapX: number = TILE_GAP;
   private tileGapY: number = TILE_GAP;
-  private tileStepX: number = Math.round(TILE_SIZE * TILE_FACE_WIDTH_RATIO) + TILE_GAP;
-  private tileStepY: number = Math.round(TILE_SIZE * TILE_FACE_HEIGHT_RATIO) + TILE_GAP;
+  private tileStepX: number = Tile.getTemplateMetrics(TILE_SIZE).faceWidth + TILE_GAP;
+  private tileStepY: number = Tile.getTemplateMetrics(TILE_SIZE).faceHeight + TILE_GAP;
+  private nextTypeAssignIndex: number = 0;
 
   constructor(scene: Phaser.Scene, onTileClick: (tile: Tile) => void) {
     this.scene = scene;
@@ -29,6 +30,7 @@ export class Board {
     this.viewHeight = viewHeight;
 
     const typePool = this.buildTypePool();
+    this.tiles = [];
     let idCounter = 0;
 
     for (let L = 0; L < PYRAMID_LAYERS; L++) {
@@ -37,14 +39,7 @@ export class Board {
 
       for (let gy = 0; gy < size; gy++) {
         for (let gx = 0; gx < size; gx++) {
-          const type = typePool[idCounter % typePool.length];
-          const tile = new Tile(this.scene, {
-            id: idCounter++,
-            type,
-            layer: L,
-            gridX: gx,
-            gridY: gy,
-          }, 0, 0);
+          const tile = this.createBaseTileModel(idCounter++, L, gx, gy);
 
           tile.on('pointerdown', () => this.onTileClick(tile));
           layerTiles.push(tile);
@@ -54,7 +49,7 @@ export class Board {
       this.tiles.push(layerTiles);
     }
 
-    this.layoutTiles();
+    this.layoutTilesAndAssignTypes(typePool);
     this.refreshAccessibility();
     this.ensurePlayableState();
   }
@@ -167,26 +162,46 @@ export class Board {
     return this.tiles.every(layer => layer.every(tile => tile.isRemoved));
   }
 
-  private layoutTiles(): void {
+  private layoutTilesAndAssignTypes(typePool: string[]): void {
+    this.nextTypeAssignIndex = 0;
+    this.layoutTiles((tile) => {
+      const type = typePool[this.nextTypeAssignIndex % typePool.length];
+      tile.setType(type);
+      this.nextTypeAssignIndex++;
+    });
+  }
+
+  private layoutTiles(onTileLaidOut?: (tile: Tile) => void): void {
     const maxLayerSize = Math.max(...PYRAMID_LAYER_SIZES);
     const horizontalPadding = Math.max(16, this.viewWidth * 0.06);
     const verticalPadding = Math.max(24, this.viewHeight * 0.17);
     const availableWidth = Math.max(160, this.viewWidth - horizontalPadding * 2);
     const availableHeight = Math.max(160, this.viewHeight - verticalPadding * 2);
-    const rawSizeFromWidth = availableWidth / (maxLayerSize * TILE_FACE_WIDTH_RATIO);
-    const rawSizeFromHeight = availableHeight / (maxLayerSize * TILE_FACE_HEIGHT_RATIO);
-    const normalizedSize = Math.max(28, Math.floor(Math.min(rawSizeFromWidth, rawSizeFromHeight)));
-    const faceWidth = Math.round(normalizedSize * TILE_FACE_WIDTH_RATIO);
-    const faceHeight = Math.round(normalizedSize * TILE_FACE_HEIGHT_RATIO);
+    const minTileSize = 28;
+    const maxTileSizeFromWidth = Math.floor(availableWidth / Math.max(1, maxLayerSize));
+    const maxTileSizeFromHeight = Math.floor(availableHeight / Math.max(1, maxLayerSize));
+    let normalizedSize = Math.max(minTileSize, Math.min(maxTileSizeFromWidth, maxTileSizeFromHeight));
     const gapX = 0;
     const gapY = 0;
     const borderWidth = 1;
+    let template = Tile.getTemplateMetrics(normalizedSize, borderWidth);
+
+    while (
+      normalizedSize > minTileSize &&
+      (
+        template.faceWidth * maxLayerSize > availableWidth ||
+        template.faceHeight * maxLayerSize > availableHeight
+      )
+    ) {
+      normalizedSize--;
+      template = Tile.getTemplateMetrics(normalizedSize, borderWidth);
+    }
 
     this.tileGapX = gapX;
     this.tileGapY = gapY;
     this.tileSize = normalizedSize;
-    this.tileStepX = faceWidth + gapX;
-    this.tileStepY = faceHeight + gapY;
+    this.tileStepX = template.faceWidth + gapX;
+    this.tileStepY = template.faceHeight + gapY;
 
     const boardCenterX = this.viewWidth / 2;
     const boardCenterY = this.viewHeight / 2;
@@ -203,8 +218,21 @@ export class Board {
         const worldX = startX + tile.gridX * this.tileStepX;
         const worldY = startY + tile.gridY * this.tileStepY;
         tile.setLayout(worldX, worldY, this.tileSize, borderWidth);
+        onTileLaidOut?.(tile);
       }
     }
+  }
+
+  private createBaseTileModel(id: number, layer: number, gridX: number, gridY: number): Tile {
+    // Empty template first; type/icon is assigned after board placement.
+    const placeholderType = TILE_TYPES[0];
+    return new Tile(this.scene, {
+      id,
+      type: placeholderType,
+      layer,
+      gridX,
+      gridY,
+    }, 0, 0);
   }
 
   private refreshExtrusionVisibility(): void {
@@ -218,12 +246,12 @@ export class Board {
         const hasTopNeighbor = this.hasTileAt(layerIndex, tile.gridX, tile.gridY - 1);
         const hasTopRightNeighbor = this.hasTileAt(layerIndex, tile.gridX + 1, tile.gridY - 1);
         const rightTopCoveredByUpper = this.hasUpperCoverAtRightTop(tile);
-        const showRightSideCap = !hasTopNeighbor && !hasTopRightNeighbor && !rightTopCoveredByUpper;
+        const showRightTopEdge = !hasTopNeighbor && !hasTopRightNeighbor && !rightTopCoveredByUpper;
         tile.setExtrusionVisibility(
           !hasBottomNeighbor,
           !hasRightNeighbor,
-          showRightSideCap,
-          showRightSideCap,
+          showRightTopEdge,
+          true,
         );
       }
     }
