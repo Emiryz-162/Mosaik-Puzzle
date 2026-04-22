@@ -1,14 +1,16 @@
 import * as Phaser from 'phaser';
 import { Tile } from './Tile';
 import { Board } from './Board';
-import { GameState } from '../types';
-import { REVEAL_DURATION, MATCH_CONFIRM_DURATION } from '../config';
+import { GameState, type MoveKind, type MoveRecord } from '../types';
+import { REVEAL_DURATION, MATCH_CONFIRM_DURATION, UNDO_REWIND_DURATION } from '../config';
 
 export class SelectionManager {
   private scene: Phaser.Scene;
   private board: Board;
   private state: GameState = GameState.IDLE;
   private selected: Tile[] = [];
+  private moveHistory: MoveRecord[] = [];
+  private nextMoveRecordId: number = 1;
 
   constructor(scene: Phaser.Scene, board: Board) {
     this.scene = scene;
@@ -58,6 +60,7 @@ export class SelectionManager {
   private handleMatch(a: Tile, b: Tile): void {
     // 1. Find tiles that will be revealed before removing a & b
     const revealCandidates = this.board.getRevealCandidates(a, b);
+    const revealCandidateIds = revealCandidates.map(tile => tile.id);
 
     // 2. Match confirm pop
     let confirmedCount = 0;
@@ -72,6 +75,7 @@ export class SelectionManager {
         if (removedCount < 2) return;
 
         this.board.refreshAccessibility();
+        this.recordMove('match', a, b, [a.id, b.id], revealCandidateIds);
 
         if (this.board.isCleared()) {
           this.state = GameState.IDLE;
@@ -107,6 +111,7 @@ export class SelectionManager {
     this.state = GameState.HIDING;
     a.setSelected(false);
     b.setSelected(false);
+    this.recordMove('mismatch', a, b, [], []);
     this.selected = [];
     this.state = GameState.IDLE;
     const rebalanced = this.board.ensurePlayableState();
@@ -116,5 +121,73 @@ export class SelectionManager {
 
   getState(): GameState {
     return this.state;
+  }
+
+  getLastMoveRecord(): MoveRecord | undefined {
+    if (this.moveHistory.length === 0) return undefined;
+    return this.moveHistory[this.moveHistory.length - 1];
+  }
+
+  canUndo(): boolean {
+    return this.state === GameState.IDLE && this.selected.length === 0 && this.moveHistory.length > 0;
+  }
+
+  undoLastMove(): MoveRecord | undefined {
+    if (!this.canUndo()) return undefined;
+
+    const lastMove = this.popLastMoveRecord();
+    if (!lastMove) return undefined;
+
+    this.board.getTileById(lastMove.firstTileId)?.setSelected(false);
+    this.board.getTileById(lastMove.secondTileId)?.setSelected(false);
+    this.selected = [];
+
+    if (lastMove.kind === 'match') {
+      const restoredTiles = this.board.restoreTiles(lastMove.removedTileIds);
+      if (restoredTiles.length > 0) {
+        this.state = GameState.REVEALING;
+        for (const tile of restoredTiles) {
+          tile.playHintPulse(UNDO_REWIND_DURATION);
+        }
+        this.board.revealTemporarily(restoredTiles, () => {
+          this.state = GameState.IDLE;
+          this.board.refreshAccessibility();
+          this.scene.events.emit('undo:applied', lastMove);
+        }, UNDO_REWIND_DURATION);
+        return lastMove;
+      }
+    }
+
+    this.state = GameState.IDLE;
+    this.board.refreshAccessibility();
+    this.scene.events.emit('undo:applied', lastMove);
+    return lastMove;
+  }
+
+  popLastMoveRecord(): MoveRecord | undefined {
+    const popped = this.moveHistory.pop();
+    if (popped) {
+      this.scene.events.emit('history:changed', this.moveHistory.length);
+    }
+    return popped;
+  }
+
+  private recordMove(
+    kind: MoveKind,
+    firstTile: Tile,
+    secondTile: Tile,
+    removedTileIds: number[],
+    revealCandidateIds: number[],
+  ): void {
+    this.moveHistory.push({
+      id: this.nextMoveRecordId++,
+      kind,
+      firstTileId: firstTile.id,
+      secondTileId: secondTile.id,
+      removedTileIds: removedTileIds.slice(),
+      revealCandidateIds: revealCandidateIds.slice(),
+      createdAt: Date.now(),
+    });
+    this.scene.events.emit('history:changed', this.moveHistory.length);
   }
 }

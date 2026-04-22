@@ -162,6 +162,48 @@ export class Board {
     return this.tiles.every(layer => layer.every(tile => tile.isRemoved));
   }
 
+  getTileById(tileId: number): Tile | undefined {
+    for (const layer of this.tiles) {
+      const found = layer.find(tile => tile.id === tileId);
+      if (found) return found;
+    }
+    return undefined;
+  }
+
+  restoreTiles(tileIds: number[]): Tile[] {
+    const restoredTiles: Tile[] = [];
+
+    for (const tileId of tileIds) {
+      const tile = this.getTileById(tileId);
+      if (!tile || !tile.isRemoved) continue;
+      tile.restoreFromRemovedState();
+      restoredTiles.push(tile);
+    }
+
+    if (restoredTiles.length > 0) {
+      this.refreshAccessibility();
+    }
+
+    return restoredTiles;
+  }
+
+  getAccessibleMatchingPair(): [Tile, Tile] | undefined {
+    const firstByType = new Map<string, Tile>();
+
+    for (const tile of this.getActiveTiles()) {
+      if (!this.isTileAccessible(tile)) continue;
+
+      const first = firstByType.get(tile.type);
+      if (first) {
+        return [first, tile];
+      }
+
+      firstByType.set(tile.type, tile);
+    }
+
+    return undefined;
+  }
+
   private layoutTilesAndAssignTypes(typePool: string[]): void {
     this.nextTypeAssignIndex = 0;
     this.layoutTiles((tile) => {

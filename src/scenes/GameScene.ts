@@ -1,7 +1,14 @@
 import * as Phaser from 'phaser';
 import { Board } from '../game/Board';
 import { SelectionManager } from '../game/SelectionManager';
-import { TILE_THEME_FOLDER, TILE_TYPES } from '../config';
+import {
+  TILE_THEME_FOLDER,
+  TILE_TYPES,
+  UNDO_MOVE_PENALTY,
+  HINT_MOVE_PENALTY,
+  HINT_REVEAL_DURATION,
+} from '../config';
+import { GameState } from '../types';
 
 type SettingKey = 'music' | 'sfx' | 'haptic';
 
@@ -18,6 +25,10 @@ export class GameScene extends Phaser.Scene {
   private background!: Phaser.GameObjects.Image;
   private moveCount: number = 0;
   private moveText!: Phaser.GameObjects.Text;
+  private hintButtonBg!: Phaser.GameObjects.Rectangle;
+  private hintButtonText!: Phaser.GameObjects.Text;
+  private undoButtonBg!: Phaser.GameObjects.Rectangle;
+  private undoButtonText!: Phaser.GameObjects.Text;
   private settingsButtonBg!: Phaser.GameObjects.Rectangle;
   private settingsButtonText!: Phaser.GameObjects.Text;
   private settingsOverlay!: Phaser.GameObjects.Rectangle;
@@ -28,6 +39,8 @@ export class GameScene extends Phaser.Scene {
   private settingsCloseText!: Phaser.GameObjects.Text;
   private settingsRows: SettingsRowUI[] = [];
   private settingsOpen: boolean = false;
+  private hintInProgress: boolean = false;
+  private restartTimer?: Phaser.Time.TimerEvent;
   private settingsState: Record<SettingKey, boolean> = {
     music: true,
     sfx: true,
@@ -55,6 +68,7 @@ export class GameScene extends Phaser.Scene {
     this.cameras.main.roundPixels = true;
     this.moveCount = 0;
     this.settingsOpen = false;
+    this.hintInProgress = false;
 
     const { width, height } = this.scale.gameSize;
     this.background = this.add.image(width / 2, height / 2, 'game_background').setDepth(-100);
@@ -71,6 +85,15 @@ export class GameScene extends Phaser.Scene {
     this.scale.on(Phaser.Scale.Events.RESIZE, this.handleResize, this);
     this.events.on('move:made', this.handleMoveMade, this);
     this.events.on('board:cleared', this.handleBoardCleared, this);
+    this.events.on('history:changed', this.syncUndoButtonState, this);
+    this.events.on('history:changed', this.syncHintButtonState, this);
+    this.events.on('match:complete', this.syncUndoButtonState, this);
+    this.events.on('match:complete', this.syncHintButtonState, this);
+    this.events.on('mismatch:reset', this.syncUndoButtonState, this);
+    this.events.on('mismatch:reset', this.syncHintButtonState, this);
+    this.events.on('undo:applied', this.handleUndoApplied, this);
+    this.syncUndoButtonState();
+    this.syncHintButtonState();
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.handleShutdown, this);
   }
 
@@ -84,16 +107,134 @@ export class GameScene extends Phaser.Scene {
   private handleMoveMade(): void {
     this.moveCount += 1;
     this.updateMoveText();
+    this.syncUndoButtonState();
+    this.syncHintButtonState();
   }
 
   private handleBoardCleared(): void {
-    this.time.delayedCall(2000, () => this.scene.restart());
+    this.syncUndoButtonState();
+    this.syncHintButtonState();
+    this.restartTimer?.remove(false);
+    this.restartTimer = this.time.delayedCall(2000, () => this.scene.restart());
+  }
+
+  private canUseHint(): boolean {
+    if (this.hintInProgress) return false;
+    if (this.selectionManager.getState() !== GameState.IDLE) return false;
+    if (this.board.isCleared()) return false;
+    return !!this.board.getAccessibleMatchingPair();
+  }
+
+  private handleHintPressed(): void {
+    if (!this.canUseHint()) {
+      this.syncHintButtonState();
+      return;
+    }
+
+    let hintPair = this.board.getAccessibleMatchingPair();
+    if (!hintPair) {
+      const rebalanced = this.board.ensurePlayableState();
+      if (rebalanced) this.events.emit('board:rebalanced');
+      hintPair = this.board.getAccessibleMatchingPair();
+    }
+    if (!hintPair) {
+      this.syncHintButtonState();
+      return;
+    }
+
+    this.moveCount += HINT_MOVE_PENALTY;
+    this.updateMoveText();
+    this.hintInProgress = true;
+    this.input.enabled = false;
+    this.syncHintButtonState();
+    this.syncUndoButtonState();
+
+    const [first, second] = hintPair;
+    first.playHintPulse(HINT_REVEAL_DURATION);
+    second.playHintPulse(HINT_REVEAL_DURATION);
+    this.board.revealTemporarily(hintPair, () => {
+      first.setSelected(false);
+      second.setSelected(false);
+      this.hintInProgress = false;
+      this.input.enabled = true;
+      this.syncHintButtonState();
+      this.syncUndoButtonState();
+    }, HINT_REVEAL_DURATION);
+  }
+
+  private handleUndoPressed(): void {
+    if (!this.selectionManager.canUndo()) {
+      this.syncUndoButtonState();
+      return;
+    }
+
+    this.selectionManager.undoLastMove();
+  }
+
+  private handleUndoApplied(): void {
+    this.restartTimer?.remove(false);
+    this.restartTimer = undefined;
+    this.moveCount += UNDO_MOVE_PENALTY;
+    this.updateMoveText();
+    this.syncUndoButtonState();
+    this.syncHintButtonState();
+  }
+
+  private syncUndoButtonState(): void {
+    const canUndo = !this.hintInProgress && (this.selectionManager?.canUndo() ?? false);
+    if (canUndo) {
+      this.undoButtonBg.setFillStyle(0x243963, 0.95);
+      this.undoButtonBg.setStrokeStyle(2, 0x0d1328, 1);
+      this.undoButtonBg.setAlpha(1);
+      this.undoButtonText.setAlpha(1);
+      this.undoButtonBg.setInteractive({ useHandCursor: true });
+      this.undoButtonText.setInteractive({ useHandCursor: true });
+      return;
+    }
+
+    this.undoButtonBg.setFillStyle(0x2c3342, 0.82);
+    this.undoButtonBg.setStrokeStyle(2, 0x101729, 1);
+    this.undoButtonBg.setAlpha(0.94);
+    this.undoButtonText.setAlpha(0.56);
+    this.undoButtonBg.disableInteractive();
+    this.undoButtonText.disableInteractive();
+  }
+
+  private syncHintButtonState(): void {
+    const canHint = this.canUseHint();
+    if (canHint) {
+      this.hintButtonBg.setFillStyle(0x2a5f3a, 0.95);
+      this.hintButtonBg.setStrokeStyle(2, 0x102615, 1);
+      this.hintButtonBg.setAlpha(1);
+      this.hintButtonText.setAlpha(1);
+      this.hintButtonBg.setInteractive({ useHandCursor: true });
+      this.hintButtonText.setInteractive({ useHandCursor: true });
+      return;
+    }
+
+    this.hintButtonBg.setFillStyle(0x3a453e, 0.82);
+    this.hintButtonBg.setStrokeStyle(2, 0x1a221d, 1);
+    this.hintButtonBg.setAlpha(0.94);
+    this.hintButtonText.setAlpha(0.56);
+    this.hintButtonBg.disableInteractive();
+    this.hintButtonText.disableInteractive();
   }
 
   private handleShutdown(): void {
     this.scale.off(Phaser.Scale.Events.RESIZE, this.handleResize, this);
     this.events.off('move:made', this.handleMoveMade, this);
     this.events.off('board:cleared', this.handleBoardCleared, this);
+    this.events.off('history:changed', this.syncUndoButtonState, this);
+    this.events.off('history:changed', this.syncHintButtonState, this);
+    this.events.off('match:complete', this.syncUndoButtonState, this);
+    this.events.off('match:complete', this.syncHintButtonState, this);
+    this.events.off('mismatch:reset', this.syncUndoButtonState, this);
+    this.events.off('mismatch:reset', this.syncHintButtonState, this);
+    this.events.off('undo:applied', this.handleUndoApplied, this);
+    this.restartTimer?.remove(false);
+    this.restartTimer = undefined;
+    this.hintInProgress = false;
+    this.input.enabled = true;
   }
 
   private createUiLayer(): void {
@@ -105,6 +246,32 @@ export class GameScene extends Phaser.Scene {
       stroke: '#0d1328',
       strokeThickness: 5,
     }).setOrigin(0.5, 0).setDepth(300);
+
+    this.hintButtonBg = this.add.rectangle(0, 0, 112, 40, 0x2a5f3a, 0.95)
+      .setDepth(310)
+      .setStrokeStyle(2, 0x102615, 1)
+      .setInteractive({ useHandCursor: true });
+    this.hintButtonText = this.add.text(0, 0, 'Hint +7', {
+      fontFamily: 'monospace',
+      fontSize: '18px',
+      color: '#ffffff',
+    }).setOrigin(0.5).setDepth(311).setInteractive({ useHandCursor: true });
+
+    this.hintButtonBg.on('pointerdown', () => this.handleHintPressed());
+    this.hintButtonText.on('pointerdown', () => this.handleHintPressed());
+
+    this.undoButtonBg = this.add.rectangle(0, 0, 112, 40, 0x243963, 0.95)
+      .setDepth(310)
+      .setStrokeStyle(2, 0x0d1328, 1)
+      .setInteractive({ useHandCursor: true });
+    this.undoButtonText = this.add.text(0, 0, 'Undo +3', {
+      fontFamily: 'monospace',
+      fontSize: '18px',
+      color: '#ffffff',
+    }).setOrigin(0.5).setDepth(311).setInteractive({ useHandCursor: true });
+
+    this.undoButtonBg.on('pointerdown', () => this.handleUndoPressed());
+    this.undoButtonText.on('pointerdown', () => this.handleUndoPressed());
 
     this.settingsButtonBg = this.add.rectangle(0, 0, 112, 40, 0x243963, 0.95)
       .setDepth(310)
@@ -254,12 +421,28 @@ export class GameScene extends Phaser.Scene {
     const settingsHeight = Phaser.Math.Clamp(Math.round(Math.min(width, height) * 0.095), 44, 62);
     const settingsX = width - pad - settingsWidth / 2;
     const settingsY = pad + settingsHeight / 2;
+    const undoX = pad + settingsWidth / 2;
+    const undoY = settingsY;
+    const hintX = undoX;
+    const hintY = undoY + settingsHeight + Math.max(6, Math.round(height * 0.008));
 
     const moveFont = Phaser.Math.Clamp(Math.round(Math.min(width, height) * 0.065), 26, 48);
     const moveY = settingsY + settingsHeight / 2 + Math.max(8, Math.round(height * 0.012));
     this.moveText.setPosition(width / 2, moveY);
     this.moveText.setFontSize(`${moveFont}px`);
     this.moveText.setStroke('#0d1328', Phaser.Math.Clamp(Math.round(moveFont * 0.17), 4, 8));
+
+    this.undoButtonBg.setPosition(undoX, undoY);
+    this.undoButtonBg.setSize(settingsWidth, settingsHeight);
+    this.undoButtonBg.setDisplaySize(settingsWidth, settingsHeight);
+    this.undoButtonText.setPosition(undoX, undoY);
+    this.undoButtonText.setFontSize(`${Phaser.Math.Clamp(Math.round(settingsHeight * 0.44), 16, 28)}px`);
+
+    this.hintButtonBg.setPosition(hintX, hintY);
+    this.hintButtonBg.setSize(settingsWidth, settingsHeight);
+    this.hintButtonBg.setDisplaySize(settingsWidth, settingsHeight);
+    this.hintButtonText.setPosition(hintX, hintY);
+    this.hintButtonText.setFontSize(`${Phaser.Math.Clamp(Math.round(settingsHeight * 0.44), 16, 28)}px`);
 
     this.settingsButtonBg.setPosition(settingsX, settingsY);
     this.settingsButtonBg.setSize(settingsWidth, settingsHeight);

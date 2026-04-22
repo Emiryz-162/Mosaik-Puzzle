@@ -6,6 +6,18 @@ export enum GameState {
   HIDING = 'hiding',
 }
 
+export type MoveKind = 'match' | 'mismatch';
+
+export interface MoveRecord {
+  id: number;
+  kind: MoveKind;
+  firstTileId: number;
+  secondTileId: number;
+  removedTileIds: number[];
+  revealCandidateIds: number[];
+  createdAt: number;
+}
+
 export interface ITileData {
   id: number;
   type: string;

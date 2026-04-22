@@ -7,6 +7,8 @@ import {
   COLOR_SELECTED_BORDER,
   MATCH_ANIM_DURATION,
   PYRAMID_LAYERS,
+  LAYER_SHADOW_X,
+  LAYER_SHADOW_Y,
   COLOR_ACCESSIBLE_TILE,
   SELECTED_BORDER_WIDTH,
   COLOR_COVERED_OVERLAY,
@@ -51,6 +53,14 @@ const WRONG_NUDGE_MIN = 2;
 const WRONG_NUDGE_MAX = 3;
 const WRONG_NUDGE_DURATION = 65;
 const WRONG_FLASH_DURATION = 90;
+const LAYER_SHADOW_COLOR = 0x000000;
+const LAYER_SHADOW_ALPHA = 0.28;
+const LAYER_SHADOW_SOFT_ALPHA = 0.08;
+const LAYER_SHADOW_SIZE_MULTIPLIER = 2.5;
+const LAYER_SHADOW_BLUR_QUALITY = 0; // 0: low, 1: medium, 2: high
+const LAYER_SHADOW_BLUR_RADIUS = 2.4; // CSS blur radius gibi dusunulebilir
+const LAYER_SHADOW_BLUR_STRENGTH = 0.5;
+const LAYER_SHADOW_BLUR_STEPS = 4;
 
 export class Tile implements ITileData {
   id: number;
@@ -82,6 +92,8 @@ export class Tile implements ITileData {
   // - front (top) face
   // - bottom face
   // - thin right face
+  private layerShadow: Phaser.GameObjects.Graphics;
+  private layerShadowBlur?: Phaser.Filters.Blur;
   private sideMesh: Phaser.GameObjects.Graphics;
   private faceBase: Phaser.GameObjects.Rectangle;
   private sprite: Phaser.GameObjects.Image;
@@ -100,6 +112,7 @@ export class Tile implements ITileData {
   private whitePlateTween?: Phaser.Tweens.Tween;
   private coveredOverlayTween?: Phaser.Tweens.Tween;
   private spriteFadeTween?: Phaser.Tweens.Tween;
+  private hintPulseTween?: Phaser.Tweens.Tween;
 
   private whiteBarrierVisible: boolean = false;
   private coveredOverlayVisible: boolean = false;
@@ -131,6 +144,17 @@ export class Tile implements ITileData {
     const fallbackTexture = this.resolveInitialTexture(data.type);
     this.type = fallbackTexture;
 
+    this.layerShadow = scene.add.graphics();
+    this.layerShadow.enableFilters();
+    this.layerShadowBlur = this.layerShadow.filters?.internal.addBlur(
+      LAYER_SHADOW_BLUR_QUALITY,
+      LAYER_SHADOW_BLUR_RADIUS,
+      LAYER_SHADOW_BLUR_RADIUS,
+      LAYER_SHADOW_BLUR_STRENGTH,
+      LAYER_SHADOW_COLOR,
+      LAYER_SHADOW_BLUR_STEPS,
+    );
+    this.layerShadowBlur?.setPaddingOverride(null);
     this.sideMesh = scene.add.graphics();
     this.faceBase = scene.add.rectangle(worldX, worldY, this.currentFaceWidth, this.currentFaceHeight, FACE_FILL_COLOR);
     this.sprite = scene.add.image(worldX, worldY, fallbackTexture);
@@ -171,7 +195,7 @@ export class Tile implements ITileData {
   get height(): number { return this.currentFaceHeight; }
 
   setLayout(worldX: number, worldY: number, size: number, borderWidth: number): void {
-    if (this.isRemoved || !this.faceBase.active) return;
+    if (!this.faceBase.active) return;
 
     const metrics = Tile.getTemplateMetrics(size, borderWidth);
     this.currentSize = size;
@@ -226,6 +250,57 @@ export class Tile implements ITileData {
 
     this.updateRenderDepths();
     this.updateVisualState();
+  }
+
+  restoreFromRemovedState(): void {
+    if (!this.isRemoved || !this.faceBase.active) return;
+
+    this.isRemoved = false;
+    this.isRemoving = false;
+    this.isRevealed = false;
+    this.wrongShakeTween?.remove();
+    this.wrongShakeTween = undefined;
+    this.wrongFlashTween?.remove();
+    this.wrongFlashTween = undefined;
+    this.matchConfirmTween?.remove();
+    this.matchConfirmTween = undefined;
+    this.whitePlateTween?.remove();
+    this.whitePlateTween = undefined;
+    this.coveredOverlayTween?.remove();
+    this.coveredOverlayTween = undefined;
+    this.spriteFadeTween?.remove();
+    this.spriteFadeTween = undefined;
+    this.hintPulseTween?.remove();
+    this.hintPulseTween = undefined;
+
+    const visuals = this.getRenderableObjects();
+    for (const visual of visuals) {
+      visual.setVisible(true);
+    }
+    this.hitArea.setVisible(true);
+
+    this.layerShadow.setAlpha(ACCESSIBLE_ALPHA);
+    this.sideMesh.setAlpha(ACCESSIBLE_ALPHA);
+    this.faceBase.setAlpha(ACCESSIBLE_ALPHA);
+    this.sprite.setAlpha(ACCESSIBLE_ALPHA);
+    this.coveredOverlay.setAlpha(0);
+    this.whitePlate.setAlpha(0);
+    this.matchFlashOverlay.setAlpha(0);
+    this.wrongFlashOverlay.setAlpha(0);
+    this.border.setAlpha(0);
+
+    // Reset UI-state flags to match the baseline alphas above.
+    this.iconVisible = true;
+    this.coveredOverlayVisible = false;
+    this.whiteBarrierVisible = false;
+
+    this.updateVisualState();
+
+    if (!this.isAccessible) {
+      this.hitArea.disableInteractive();
+    } else {
+      this.hitArea.setInteractive({ useHandCursor: true });
+    }
   }
 
   setExtrusionVisibility(
@@ -284,9 +359,38 @@ export class Tile implements ITileData {
     });
   }
 
+  playHintPulse(duration: number): void {
+    if (this.isRemoved || this.isRemoving || !this.faceBase.active) return;
+
+    this.hintPulseTween?.remove();
+    this.hintPulseTween = undefined;
+    this.border.setStrokeStyle(SELECTED_BORDER_WIDTH, COLOR_MATCH_CONFIRM_BORDER, 1);
+    this.border.setAlpha(0);
+
+    const pulseDuration = Math.max(90, Math.round(duration * 0.24));
+    this.hintPulseTween = this.scene.tweens.add({
+      targets: this.border,
+      alpha: 1,
+      yoyo: true,
+      repeat: 1,
+      duration: pulseDuration,
+      ease: 'Sine.easeInOut',
+      onComplete: () => {
+        this.hintPulseTween = undefined;
+        this.border.setAlpha(0);
+        if (!this.isRemoved && this.faceBase.active) {
+          this.border.setStrokeStyle(SELECTED_BORDER_WIDTH, COLOR_SELECTED_BORDER, 1);
+        }
+      },
+    });
+  }
+
   playWrongSelectionShake(duration: number): void {
     if (this.isRemoved || this.isRemoving || !this.faceBase.active) return;
 
+    this.hintPulseTween?.remove();
+    this.hintPulseTween = undefined;
+    this.border.setAlpha(0);
     this.wrongShakeTween?.remove();
     this.wrongFlashTween?.remove();
 
@@ -298,6 +402,7 @@ export class Tile implements ITileData {
 
     const nudgeTargets = [
       this.sideMesh,
+      this.layerShadow,
       this.faceBase,
       this.sprite,
       this.coveredOverlay,
@@ -353,6 +458,9 @@ export class Tile implements ITileData {
     this.wrongFlashTween?.remove();
     this.wrongFlashTween = undefined;
     this.wrongFlashOverlay.setAlpha(0);
+    this.hintPulseTween?.remove();
+    this.hintPulseTween = undefined;
+    this.border.setAlpha(0);
     this.matchConfirmTween?.remove();
 
     const flashDuration = Math.max(80, Math.min(100, Math.round(duration * 0.75)));
@@ -391,6 +499,8 @@ export class Tile implements ITileData {
     this.wrongFlashTween?.remove();
     this.wrongFlashTween = undefined;
     this.wrongFlashOverlay.setAlpha(0);
+    this.hintPulseTween?.remove();
+    this.hintPulseTween = undefined;
     this.matchConfirmTween?.remove();
     this.matchConfirmTween = undefined;
     this.whitePlateTween?.remove();
@@ -405,34 +515,23 @@ export class Tile implements ITileData {
 
     const removeDrop = Math.max(REMOVE_DROP_MIN, Math.round(this.currentBottomThickness * 0.45));
     const removeDuration = Math.max(REMOVE_DURATION_MIN, Math.min(REMOVE_DURATION_MAX, MATCH_ANIM_DURATION));
+    const removableVisuals = this.getRenderableObjects();
 
     this.scene.tweens.add({
       targets: [
-        this.sideMesh,
-        this.faceBase,
-        this.sprite,
-        this.coveredOverlay,
-        this.whitePlate,
-        this.matchFlashOverlay,
-        this.wrongFlashOverlay,
-        this.frame,
-        this.border,
+        ...removableVisuals,
       ],
       alpha: 0,
       y: `+=${removeDrop}`,
       duration: removeDuration,
       ease: 'Cubic.easeIn',
       onComplete: () => {
-        this.sideMesh.destroy();
-        this.faceBase.destroy();
-        this.sprite.destroy();
-        this.coveredOverlay.destroy();
-        this.whitePlate.destroy();
-        this.matchFlashOverlay.destroy();
-        this.wrongFlashOverlay.destroy();
-        this.frame.destroy();
-        this.border.destroy();
-        this.hitArea.destroy();
+        for (const visual of removableVisuals) {
+          visual.setY(visual.y - removeDrop);
+          visual.setAlpha(0);
+          visual.setVisible(false);
+        }
+        this.hitArea.setVisible(false);
         this.isRemoving = false;
         this.isRemoved = true;
         onComplete();
@@ -457,8 +556,11 @@ export class Tile implements ITileData {
     this.coveredOverlayTween = undefined;
     this.spriteFadeTween?.remove();
     this.spriteFadeTween = undefined;
+    this.hintPulseTween?.remove();
+    this.hintPulseTween = undefined;
 
     this.sideMesh.destroy();
+    this.layerShadow.destroy();
     this.faceBase.destroy();
     this.sprite.destroy();
     this.coveredOverlay.destroy();
@@ -468,6 +570,25 @@ export class Tile implements ITileData {
     this.frame.destroy();
     this.border.destroy();
     this.hitArea.destroy();
+  }
+
+  private getRenderableObjects(): Array<
+    Phaser.GameObjects.Graphics |
+    Phaser.GameObjects.Rectangle |
+    Phaser.GameObjects.Image
+  > {
+    return [
+      this.layerShadow,
+      this.sideMesh,
+      this.faceBase,
+      this.sprite,
+      this.coveredOverlay,
+      this.whitePlate,
+      this.matchFlashOverlay,
+      this.wrongFlashOverlay,
+      this.frame,
+      this.border,
+    ];
   }
 
   private resolveInitialTexture(requested: string): string {
@@ -493,6 +614,7 @@ export class Tile implements ITileData {
   }
 
   private updateVisualState(): void {
+    this.drawLayerShadow();
     this.drawTemplateSideFaces();
 
     if (!this.matchConfirmTween) this.matchFlashOverlay.setAlpha(0);
@@ -590,6 +712,53 @@ export class Tile implements ITileData {
     }
   }
 
+  private drawLayerShadow(): void {
+    this.layerShadow.clear();
+
+    // Bottom layer has no tiles underneath; keep it shadow-free.
+    if (this.layer >= PYRAMID_LAYERS - 1) {
+      this.layerShadow.setAlpha(0);
+      return;
+    }
+
+    const faceLeft = Math.round(this.currentTopX - this.currentFaceWidth / 2);
+    const faceRight = Math.round(this.currentTopX + this.currentFaceWidth / 2);
+    const faceTop = Math.round(this.currentTopY - this.currentFaceHeight / 2);
+    const faceBottom = Math.round(this.currentTopY + this.currentFaceHeight / 2);
+
+    const scale = this.currentSize / TILE_SIZE;
+    const shadowOffsetX = Math.max(1, Math.round(LAYER_SHADOW_X * scale * 0.6 * LAYER_SHADOW_SIZE_MULTIPLIER));
+    const shadowOffsetY = Math.max(1, Math.round(LAYER_SHADOW_Y * scale * 0.55 * LAYER_SHADOW_SIZE_MULTIPLIER));
+    const softOffsetX = Math.max(1, Math.round(shadowOffsetX * 0.45));
+    const softOffsetY = Math.max(1, Math.round(shadowOffsetY * 0.45));
+
+    // Main shadow body.
+    this.layerShadow.fillStyle(LAYER_SHADOW_COLOR, LAYER_SHADOW_ALPHA);
+    this.layerShadow.fillPoints(
+      [
+        new Phaser.Math.Vector2(faceLeft + shadowOffsetX, faceTop + shadowOffsetY),
+        new Phaser.Math.Vector2(faceRight + shadowOffsetX, faceTop + shadowOffsetY),
+        new Phaser.Math.Vector2(faceRight + shadowOffsetX, faceBottom + shadowOffsetY),
+        new Phaser.Math.Vector2(faceLeft + shadowOffsetX, faceBottom + shadowOffsetY),
+      ],
+      true,
+    );
+
+    // Soft penumbra pass to avoid hard-edged look.
+    this.layerShadow.fillStyle(LAYER_SHADOW_COLOR, LAYER_SHADOW_SOFT_ALPHA);
+    this.layerShadow.fillPoints(
+      [
+        new Phaser.Math.Vector2(faceLeft + shadowOffsetX + softOffsetX, faceTop + shadowOffsetY + softOffsetY),
+        new Phaser.Math.Vector2(faceRight + shadowOffsetX + softOffsetX, faceTop + shadowOffsetY + softOffsetY),
+        new Phaser.Math.Vector2(faceRight + shadowOffsetX + softOffsetX, faceBottom + shadowOffsetY + softOffsetY),
+        new Phaser.Math.Vector2(faceLeft + shadowOffsetX + softOffsetX, faceBottom + shadowOffsetY + softOffsetY),
+      ],
+      true,
+    );
+
+    this.layerShadow.setAlpha(ACCESSIBLE_ALPHA);
+  }
+
   private drawAngledBorder(startX: number, startY: number, endX: number, endY: number, width: number): void {
     const dx = endX - startX;
     const dy = endY - startY;
@@ -619,9 +788,11 @@ export class Tile implements ITileData {
     const layerSort = (PYRAMID_LAYERS - 1 - this.layer) * 100;
     const intraLayerSort = (this.gridY * 10 + this.gridX) * 0.1;
 
+    const shadowDepth = layerSort + intraLayerSort - 1;
     const sideDepth = layerSort + intraLayerSort + 10;
     const faceDepth = layerSort + intraLayerSort + 20;
 
+    this.layerShadow.setDepth(shadowDepth);
     this.sideMesh.setDepth(sideDepth);
     this.faceBase.setDepth(faceDepth);
     this.sprite.setDepth(faceDepth + 1);
