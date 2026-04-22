@@ -19,6 +19,10 @@ export class Board {
   private tileStepX: number = Tile.getTemplateMetrics(TILE_SIZE).faceWidth + TILE_GAP;
   private tileStepY: number = Tile.getTemplateMetrics(TILE_SIZE).faceHeight + TILE_GAP;
   private nextTypeAssignIndex: number = 0;
+  private layoutRotationAngle: number = 0;
+  private layoutHalfTurnParity: 0 | 1 = 0;
+  private isRotatingLayout: boolean = false;
+  private layoutRotationTween?: Phaser.Tweens.Tween;
 
   constructor(scene: Phaser.Scene, onTileClick: (tile: Tile) => void) {
     this.scene = scene;
@@ -28,8 +32,12 @@ export class Board {
   build(viewWidth: number = CANVAS_WIDTH, viewHeight: number = CANVAS_HEIGHT): void {
     this.viewWidth = viewWidth;
     this.viewHeight = viewHeight;
+    this.layoutRotationTween?.remove();
+    this.layoutRotationTween = undefined;
+    this.layoutRotationAngle = 0;
+    this.layoutHalfTurnParity = 0;
+    this.isRotatingLayout = false;
 
-    const typePool = this.buildTypePool();
     this.tiles = [];
     let idCounter = 0;
 
@@ -49,9 +57,8 @@ export class Board {
       this.tiles.push(layerTiles);
     }
 
-    this.layoutTilesAndAssignTypes(typePool);
+    this.assignInitialPlayableTypes();
     this.refreshAccessibility();
-    this.ensurePlayableState();
   }
 
   resize(viewWidth: number, viewHeight: number): void {
@@ -59,6 +66,10 @@ export class Board {
     this.viewHeight = viewHeight;
     this.layoutTiles();
     this.refreshAccessibility();
+  }
+
+  isLayoutRotationInProgress(): boolean {
+    return this.isRotatingLayout;
   }
 
   // A tile is accessible only if no upper tile overlaps it at all.
@@ -91,32 +102,6 @@ export class Board {
 
   refreshExposedFaces(): void {
     this.refreshExtrusionVisibility();
-  }
-
-  ensurePlayableState(): boolean {
-    if (this.isCleared()) return false;
-
-    this.refreshAccessibility();
-    if (this.hasAccessiblePair()) return false;
-
-    const plannedPairs = this.generatePlayablePairs();
-    if (plannedPairs.length > 0) {
-      const pairTypes = this.buildPairTypePlan(plannedPairs.length);
-      for (let i = 0; i < plannedPairs.length; i++) {
-        const [a, b] = plannedPairs[i];
-        const type = pairTypes[i];
-        a.setType(type);
-        b.setType(type);
-      }
-      this.refreshAccessibility();
-      return true;
-    }
-
-    const forced = this.forceImmediatePair();
-    if (forced) {
-      this.refreshAccessibility();
-    }
-    return forced;
   }
 
   // Find blocked tiles that become accessible after matchedA/matchedB removal.
@@ -204,6 +189,39 @@ export class Board {
     return undefined;
   }
 
+  rotateLayoutByHalfTurn(duration: number, onComplete?: () => void): boolean {
+    if (this.isRotatingLayout) return false;
+
+    this.isRotatingLayout = true;
+    const nextParity: 0 | 1 = this.layoutHalfTurnParity === 0 ? 1 : 0;
+    const startAngle = this.layoutRotationAngle;
+    const endAngle = startAngle + Math.PI;
+    const rotationState = { angle: startAngle };
+
+    this.layoutRotationTween?.remove();
+    this.layoutRotationTween = this.scene.tweens.add({
+      targets: rotationState,
+      angle: endAngle,
+      duration,
+      ease: 'Cubic.easeInOut',
+      onUpdate: () => {
+        this.layoutRotationAngle = rotationState.angle;
+        this.layoutTiles();
+      },
+      onComplete: () => {
+        this.layoutRotationTween = undefined;
+        this.layoutHalfTurnParity = nextParity;
+        this.layoutRotationAngle = this.layoutHalfTurnParity === 0 ? 0 : Math.PI;
+        this.layoutTiles();
+        this.refreshAccessibility();
+        this.isRotatingLayout = false;
+        onComplete?.();
+      },
+    });
+
+    return true;
+  }
+
   private layoutTilesAndAssignTypes(typePool: string[]): void {
     this.nextTypeAssignIndex = 0;
     this.layoutTiles((tile) => {
@@ -211,6 +229,22 @@ export class Board {
       tile.setType(type);
       this.nextTypeAssignIndex++;
     });
+  }
+
+  private assignInitialPlayableTypes(maxAttempts: number = 96): void {
+    if (this.tiles.length === 0) return;
+
+    let fallbackPool = this.buildTypePool();
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      const typePool = this.buildTypePool();
+      fallbackPool = typePool;
+      this.layoutTilesAndAssignTypes(typePool);
+      this.refreshAccessibility();
+      if (this.getAccessibleMatchingPair()) return;
+    }
+
+    // If attempts fail, keep last generated distribution and continue gracefully.
+    this.layoutTilesAndAssignTypes(fallbackPool);
   }
 
   private layoutTiles(onTileLaidOut?: (tile: Tile) => void): void {
@@ -257,12 +291,39 @@ export class Board {
       const startY = boardCenterY - layerPixelHeight / 2 + this.tileStepY / 2;
 
       for (const tile of layerTiles) {
-        const worldX = startX + tile.gridX * this.tileStepX;
-        const worldY = startY + tile.gridY * this.tileStepY;
+        const baseX = startX + tile.gridX * this.tileStepX;
+        const baseY = startY + tile.gridY * this.tileStepY;
+        const [worldX, worldY] = this.rotatePointAround(
+          baseX,
+          baseY,
+          boardCenterX,
+          boardCenterY,
+          this.layoutRotationAngle,
+        );
         tile.setLayout(worldX, worldY, this.tileSize, borderWidth);
         onTileLaidOut?.(tile);
       }
     }
+  }
+
+  private rotatePointAround(
+    x: number,
+    y: number,
+    centerX: number,
+    centerY: number,
+    angle: number,
+  ): [number, number] {
+    if (Math.abs(angle) < 0.0001) return [x, y];
+
+    const dx = x - centerX;
+    const dy = y - centerY;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+
+    return [
+      centerX + dx * cos - dy * sin,
+      centerY + dx * sin + dy * cos,
+    ];
   }
 
   private createBaseTileModel(id: number, layer: number, gridX: number, gridY: number): Tile {
@@ -278,13 +339,17 @@ export class Board {
   }
 
   private refreshExtrusionVisibility(): void {
+    // When layout is half-turned, screen-right/screen-bottom neighbors map to inverse grid directions.
+    const rightNeighborOffsetX = this.layoutHalfTurnParity === 0 ? 1 : -1;
+    const bottomNeighborOffsetY = this.layoutHalfTurnParity === 0 ? 1 : -1;
+
     for (let layerIndex = 0; layerIndex < this.tiles.length; layerIndex++) {
       const layer = this.tiles[layerIndex];
       for (const tile of layer) {
         if (tile.isRemoved) continue;
 
-        const hasBottomNeighbor = this.hasTileAt(layerIndex, tile.gridX, tile.gridY + 1);
-        const hasRightNeighbor = this.hasTileAt(layerIndex, tile.gridX + 1, tile.gridY);
+        const hasBottomNeighbor = this.hasTileAt(layerIndex, tile.gridX, tile.gridY + bottomNeighborOffsetY);
+        const hasRightNeighbor = this.hasTileAt(layerIndex, tile.gridX + rightNeighborOffsetX, tile.gridY);
         const rightTopCoveredByUpper = this.hasUpperCoverAtRightTop(tile);
         // Keep top-face borders wrapping onto right faces; only suppress if physically covered.
         const showRightTopEdge = !rightTopCoveredByUpper;
@@ -344,131 +409,6 @@ export class Board {
       tile.gridX === gridX &&
       tile.gridY === gridY
     );
-  }
-
-  private hasAccessiblePair(): boolean {
-    const seenTypes = new Set<string>();
-    for (const tile of this.getActiveTiles()) {
-      if (!this.isTileAccessible(tile)) continue;
-      if (seenTypes.has(tile.type)) return true;
-      seenTypes.add(tile.type);
-    }
-    return false;
-  }
-
-  private forceImmediatePair(): boolean {
-    const accessibleTiles = this.getActiveTiles().filter(tile => this.isTileAccessible(tile));
-    if (accessibleTiles.length < 2) return false;
-
-    const shuffled = this.shuffle(accessibleTiles.slice());
-    const [first, second] = shuffled;
-    const forcedType = TILE_TYPES[Math.floor(Math.random() * TILE_TYPES.length)];
-    first.setType(forcedType);
-    second.setType(forcedType);
-    return true;
-  }
-
-  private generatePlayablePairs(maxAttempts: number = 128): Array<[Tile, Tile]> {
-    const activeTiles = this.getActiveTiles();
-    if (activeTiles.length === 0) return [];
-    if (activeTiles.length % 2 !== 0) return [];
-
-    const tileById = new Map<number, Tile>(activeTiles.map(tile => [tile.id, tile]));
-    const activeIds = activeTiles.map(tile => tile.id);
-    const blockers = this.buildBlockerMap(activeTiles);
-
-    for (let attempt = 0; attempt < maxAttempts; attempt++) {
-      const remaining = new Set<number>(activeIds);
-      const pairIds: Array<[number, number]> = [];
-
-      while (remaining.size > 0) {
-        const accessibleIds = this.getAccessibleIdsFromRemaining(remaining, blockers);
-        if (accessibleIds.length < 2) break;
-
-        const [firstId, secondId] = this.pickPairForPlan(accessibleIds, tileById);
-        remaining.delete(firstId);
-        remaining.delete(secondId);
-        pairIds.push([firstId, secondId]);
-      }
-
-      if (pairIds.length * 2 !== activeIds.length) continue;
-
-      return pairIds.map(([a, b]) => [tileById.get(a)!, tileById.get(b)!]);
-    }
-
-    return [];
-  }
-
-  private pickPairForPlan(accessibleIds: number[], tileById: Map<number, Tile>): [number, number] {
-    const ordered = accessibleIds.slice().sort((a, b) => {
-      const tileA = tileById.get(a)!;
-      const tileB = tileById.get(b)!;
-      if (tileA.layer !== tileB.layer) return tileA.layer - tileB.layer;
-      return a - b;
-    });
-
-    const poolSize = Math.min(6, ordered.length);
-    const candidatePool = ordered.slice(0, poolSize);
-    const firstId = candidatePool[Math.floor(Math.random() * candidatePool.length)];
-
-    const secondCandidates = candidatePool.filter(id => id !== firstId);
-    const fallback = ordered.filter(id => id !== firstId);
-    const secondPool = secondCandidates.length > 0 ? secondCandidates : fallback;
-    const secondId = secondPool[Math.floor(Math.random() * secondPool.length)];
-
-    return [firstId, secondId];
-  }
-
-  private getAccessibleIdsFromRemaining(remaining: Set<number>, blockers: Map<number, Set<number>>): number[] {
-    const accessibleIds: number[] = [];
-
-    for (const tileId of remaining) {
-      const tileBlockers = blockers.get(tileId);
-      if (!tileBlockers || tileBlockers.size === 0) {
-        accessibleIds.push(tileId);
-        continue;
-      }
-
-      let blocked = false;
-      for (const blockerId of tileBlockers) {
-        if (remaining.has(blockerId)) {
-          blocked = true;
-          break;
-        }
-      }
-
-      if (!blocked) accessibleIds.push(tileId);
-    }
-
-    return accessibleIds;
-  }
-
-  private buildBlockerMap(activeTiles: Tile[]): Map<number, Set<number>> {
-    const blockers = new Map<number, Set<number>>();
-    for (const tile of activeTiles) {
-      blockers.set(tile.id, new Set<number>());
-    }
-
-    for (const lower of activeTiles) {
-      const lowerBlockers = blockers.get(lower.id)!;
-      for (const upper of activeTiles) {
-        if (upper.id === lower.id) continue;
-        if (upper.layer >= lower.layer) continue;
-        if (this.overlaps(upper, lower)) {
-          lowerBlockers.add(upper.id);
-        }
-      }
-    }
-
-    return blockers;
-  }
-
-  private buildPairTypePlan(pairCount: number): string[] {
-    const pairTypes: string[] = [];
-    for (let i = 0; i < pairCount; i++) {
-      pairTypes.push(TILE_TYPES[i % TILE_TYPES.length]);
-    }
-    return this.shuffle(pairTypes);
   }
 
   private getActiveTiles(): Tile[] {

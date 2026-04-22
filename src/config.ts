@@ -36,6 +36,9 @@ export const UNDO_MOVE_PENALTY = 3;
 export const UNDO_REWIND_DURATION = 320;
 export const HINT_MOVE_PENALTY = 7;
 export const HINT_REVEAL_DURATION = 650;
+export const ROTATION_MATCH_INTERVAL = 3;
+export const ROTATION_TELEGRAPH_DURATION = 360;
+export const ROTATION_ANIM_DURATION = 560;
 
 export const COLOR_SELECTED_BORDER = 0xb8b8b8;
 export const COLOR_MATCH_CONFIRM_BORDER = 0x9ddc7f;
