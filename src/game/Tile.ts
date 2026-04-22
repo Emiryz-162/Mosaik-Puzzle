@@ -27,6 +27,18 @@ const SIDE_FILL_COLOR = 0x8b8173;
 const SIDE_FILL_COLOR_ACCESSIBLE = 0xddd5c9;
 const FRAME_COLOR = 0x171717;
 const WHITE_BARRIER_ANIM_START_ALPHA = 0;
+const MATCH_FLASH_COLOR = 0xdff2c6;
+const MATCH_FLASH_ALPHA = 0.34;
+const REMOVE_DROP_MIN = 2;
+const REMOVE_DURATION_MIN = 140;
+const REMOVE_DURATION_MAX = 180;
+const WRONG_FLASH_COLOR = 0xf2b5b5;
+const WRONG_FLASH_ALPHA = 0.3;
+const WRONG_BORDER_COLOR = 0xd36a6a;
+const WRONG_NUDGE_MIN = 2;
+const WRONG_NUDGE_MAX = 3;
+const WRONG_NUDGE_DURATION = 65;
+const WRONG_FLASH_DURATION = 90;
 
 export class Tile implements ITileData {
   id: number;
@@ -60,11 +72,14 @@ export class Tile implements ITileData {
   private sprite: Phaser.GameObjects.Image;
   private coveredOverlay: Phaser.GameObjects.Rectangle;
   private whitePlate: Phaser.GameObjects.Rectangle;
+  private matchFlashOverlay: Phaser.GameObjects.Rectangle;
+  private wrongFlashOverlay: Phaser.GameObjects.Rectangle;
   private frame: Phaser.GameObjects.Rectangle;
   private border: Phaser.GameObjects.Rectangle;
   private hitArea: Phaser.GameObjects.Rectangle;
   private scene: Phaser.Scene;
   private wrongShakeTween?: Phaser.Tweens.Tween;
+  private wrongFlashTween?: Phaser.Tweens.Tween;
   private matchConfirmTween?: Phaser.Tweens.Tween;
   private whitePlateTween?: Phaser.Tweens.Tween;
   private coveredOverlayTween?: Phaser.Tweens.Tween;
@@ -120,6 +135,14 @@ export class Tile implements ITileData {
     this.whitePlate = scene.add.rectangle(worldX, worldY, this.currentFaceWidth, this.currentFaceHeight, COLOR_ACCESSIBLE_TILE);
     this.whitePlate.setDepth(depthBase + 5);
     this.whitePlate.setAlpha(0);
+
+    this.matchFlashOverlay = scene.add.rectangle(worldX, worldY, this.currentFaceWidth, this.currentFaceHeight, MATCH_FLASH_COLOR);
+    this.matchFlashOverlay.setDepth(depthBase + 5.4);
+    this.matchFlashOverlay.setAlpha(0);
+
+    this.wrongFlashOverlay = scene.add.rectangle(worldX, worldY, this.currentFaceWidth, this.currentFaceHeight, WRONG_FLASH_COLOR);
+    this.wrongFlashOverlay.setDepth(depthBase + 5.45);
+    this.wrongFlashOverlay.setAlpha(0);
 
     this.frame = scene.add.rectangle(worldX, worldY, this.currentFaceWidth, this.currentFaceHeight, 0x000000, 0);
     this.frame.setDepth(depthBase + 6);
@@ -205,6 +228,14 @@ export class Tile implements ITileData {
     this.whitePlate.setSize(this.currentFaceWidth, this.currentFaceHeight);
     this.whitePlate.setDisplaySize(this.currentFaceWidth, this.currentFaceHeight);
 
+    this.matchFlashOverlay.setPosition(this.currentTopX, this.currentTopY);
+    this.matchFlashOverlay.setSize(this.currentFaceWidth, this.currentFaceHeight);
+    this.matchFlashOverlay.setDisplaySize(this.currentFaceWidth, this.currentFaceHeight);
+
+    this.wrongFlashOverlay.setPosition(this.currentTopX, this.currentTopY);
+    this.wrongFlashOverlay.setSize(this.currentFaceWidth, this.currentFaceHeight);
+    this.wrongFlashOverlay.setDisplaySize(this.currentFaceWidth, this.currentFaceHeight);
+
     this.frame.setPosition(this.currentTopX, this.currentTopY);
     this.frame.setSize(this.currentFaceWidth, this.currentFaceHeight);
     this.frame.setDisplaySize(this.currentFaceWidth, this.currentFaceHeight);
@@ -236,6 +267,9 @@ export class Tile implements ITileData {
   }
 
   setSelected(selected: boolean): void {
+    if (selected) {
+      this.border.setStrokeStyle(SELECTED_BORDER_WIDTH, COLOR_SELECTED_BORDER, 1);
+    }
     this.border.setAlpha(selected ? 1 : 0);
   }
 
@@ -270,13 +304,14 @@ export class Tile implements ITileData {
     if (this.isRemoved || this.isRemoving || !this.faceBase.active) return;
 
     this.wrongShakeTween?.remove();
+    this.wrongFlashTween?.remove();
 
-    const amplitude = Math.max(2, Math.round(Math.min(this.currentFaceWidth, this.currentFaceHeight) * 0.05));
-    const stepDuration = 52;
-    const cycleDuration = stepDuration * 2;
-    const cycles = Math.max(2, Math.round(duration / cycleDuration));
-    const repeats = Math.max(0, cycles - 1);
-    const targets = [
+    const nudgeAmount = Phaser.Math.Clamp(
+      Math.round(Math.min(this.currentFaceWidth, this.currentFaceHeight) * 0.035),
+      WRONG_NUDGE_MIN,
+      WRONG_NUDGE_MAX,
+    );
+    const nudgeTargets = [
       this.sideBottom,
       this.sideRight,
       this.sideJoinCover,
@@ -288,20 +323,43 @@ export class Tile implements ITileData {
       this.sprite,
       this.coveredOverlay,
       this.whitePlate,
+      this.matchFlashOverlay,
+      this.wrongFlashOverlay,
       this.frame,
       this.border,
       this.hitArea,
     ];
 
+    this.border.setAlpha(1);
+    this.border.setStrokeStyle(SELECTED_BORDER_WIDTH, WRONG_BORDER_COLOR, 1);
+    this.wrongFlashOverlay.setFillStyle(WRONG_FLASH_COLOR, 1);
+    this.wrongFlashOverlay.setAlpha(0);
+
     this.wrongShakeTween = this.scene.tweens.add({
-      targets,
-      x: `+=${amplitude}`,
+      targets: nudgeTargets,
+      x: `+=${nudgeAmount}`,
       yoyo: true,
-      repeat: repeats,
-      duration: stepDuration,
+      repeat: 0,
+      duration: Math.min(WRONG_NUDGE_DURATION, Math.max(45, Math.round(duration * 0.2))),
       ease: 'Sine.easeInOut',
       onComplete: () => {
         this.wrongShakeTween = undefined;
+        if (!this.isRemoved && this.faceBase.active) {
+          this.border.setStrokeStyle(SELECTED_BORDER_WIDTH, COLOR_SELECTED_BORDER, 1);
+        }
+      },
+    });
+
+    this.wrongFlashTween = this.scene.tweens.add({
+      targets: this.wrongFlashOverlay,
+      alpha: WRONG_FLASH_ALPHA,
+      yoyo: true,
+      repeat: 0,
+      duration: Math.min(WRONG_FLASH_DURATION, Math.max(60, Math.round(duration * 0.25))),
+      ease: 'Sine.easeInOut',
+      onComplete: () => {
+        this.wrongFlashTween = undefined;
+        this.wrongFlashOverlay.setAlpha(0);
       },
     });
   }
@@ -314,39 +372,27 @@ export class Tile implements ITileData {
 
     this.wrongShakeTween?.remove();
     this.wrongShakeTween = undefined;
+    this.wrongFlashTween?.remove();
+    this.wrongFlashTween = undefined;
+    this.wrongFlashOverlay.setAlpha(0);
     this.matchConfirmTween?.remove();
 
-    const targets = [
-      this.sideBottom,
-      this.sideRight,
-      this.sideJoinCover,
-      this.sideBottomEdge,
-      this.sideBottomLeftEdge,
-      this.sideRightOuterEdge,
-      this.sideRightTopEdge,
-      this.faceBase,
-      this.sprite,
-      this.coveredOverlay,
-      this.whitePlate,
-      this.frame,
-      this.border,
-    ];
-    const popScale = 1.08;
-    const popDuration = Math.max(70, Math.round(duration * 0.52));
+    const flashDuration = Math.max(80, Math.min(100, Math.round(duration * 0.75)));
 
     this.border.setAlpha(1);
     this.border.setStrokeStyle(SELECTED_BORDER_WIDTH, COLOR_MATCH_CONFIRM_BORDER, 1);
+    this.matchFlashOverlay.setAlpha(0);
 
     this.matchConfirmTween = this.scene.tweens.add({
-      targets,
-      scaleX: `*=${popScale}`,
-      scaleY: `*=${popScale}`,
+      targets: this.matchFlashOverlay,
+      alpha: MATCH_FLASH_ALPHA,
       yoyo: true,
       repeat: 0,
-      duration: popDuration,
-      ease: 'Sine.easeOut',
+      duration: Math.max(40, Math.round(flashDuration / 2)),
+      ease: 'Sine.easeInOut',
       onComplete: () => {
         this.matchConfirmTween = undefined;
+        this.matchFlashOverlay.setAlpha(0);
         if (!this.isRemoved && this.faceBase.active) {
           this.border.setStrokeStyle(SELECTED_BORDER_WIDTH, COLOR_SELECTED_BORDER, 1);
         }
@@ -364,6 +410,9 @@ export class Tile implements ITileData {
     this.isRemoving = true;
     this.wrongShakeTween?.remove();
     this.wrongShakeTween = undefined;
+    this.wrongFlashTween?.remove();
+    this.wrongFlashTween = undefined;
+    this.wrongFlashOverlay.setAlpha(0);
     this.matchConfirmTween?.remove();
     this.matchConfirmTween = undefined;
     this.whitePlateTween?.remove();
@@ -375,6 +424,9 @@ export class Tile implements ITileData {
     this.hitArea.disableInteractive();
     this.border.setAlpha(0);
     onStart?.();
+
+    const removeDrop = Math.max(REMOVE_DROP_MIN, Math.round(this.currentBottomThickness * 0.45));
+    const removeDuration = Math.max(REMOVE_DURATION_MIN, Math.min(REMOVE_DURATION_MAX, MATCH_ANIM_DURATION));
 
     this.scene.tweens.add({
       targets: [
@@ -389,14 +441,15 @@ export class Tile implements ITileData {
         this.sprite,
         this.coveredOverlay,
         this.whitePlate,
+        this.matchFlashOverlay,
+        this.wrongFlashOverlay,
         this.frame,
         this.border,
       ],
       alpha: 0,
-      scaleX: 0.5,
-      scaleY: 0.5,
-      duration: MATCH_ANIM_DURATION,
-      ease: 'Power2',
+      y: `+=${removeDrop}`,
+      duration: removeDuration,
+      ease: 'Cubic.easeIn',
       onComplete: () => {
         this.sideBottom.destroy();
         this.sideRight.destroy();
@@ -409,6 +462,8 @@ export class Tile implements ITileData {
         this.sprite.destroy();
         this.coveredOverlay.destroy();
         this.whitePlate.destroy();
+        this.matchFlashOverlay.destroy();
+        this.wrongFlashOverlay.destroy();
         this.frame.destroy();
         this.border.destroy();
         this.hitArea.destroy();
@@ -426,6 +481,8 @@ export class Tile implements ITileData {
   destroy(): void {
     this.wrongShakeTween?.remove();
     this.wrongShakeTween = undefined;
+    this.wrongFlashTween?.remove();
+    this.wrongFlashTween = undefined;
     this.matchConfirmTween?.remove();
     this.matchConfirmTween = undefined;
     this.whitePlateTween?.remove();
@@ -445,6 +502,8 @@ export class Tile implements ITileData {
     this.sprite.destroy();
     this.coveredOverlay.destroy();
     this.whitePlate.destroy();
+    this.matchFlashOverlay.destroy();
+    this.wrongFlashOverlay.destroy();
     this.frame.destroy();
     this.border.destroy();
     this.hitArea.destroy();
@@ -476,6 +535,9 @@ export class Tile implements ITileData {
     this.sideBottomLeftEdge.setAlpha(this.showBottomExtrusion ? ACCESSIBLE_ALPHA : 0);
     this.sideRightOuterEdge.setAlpha(this.showRightExtrusion ? ACCESSIBLE_ALPHA : 0);
     this.sideRightTopEdge.setAlpha(this.showRightExtrusion ? ACCESSIBLE_ALPHA : 0);
+    if (!this.matchConfirmTween) {
+      this.matchFlashOverlay.setAlpha(0);
+    }
     this.faceBase.setAlpha(ACCESSIBLE_ALPHA);
 
     if (this.isRevealed) {
