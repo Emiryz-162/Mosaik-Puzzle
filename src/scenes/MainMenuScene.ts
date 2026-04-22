@@ -1,51 +1,237 @@
-import * as Phaser from 'phaser';
+﻿import * as Phaser from 'phaser';
 import { DEFAULT_LEVEL_ID, getDefaultLevel, getLevelById, listLevels } from '../levels/catalog';
-import type { LevelDefinition } from '../levels/types';
 import { MAIN_MENU_BACKGROUND_FILENAME } from '../config';
+import type { LevelDefinition, LevelDifficulty } from '../levels/types';
+import { getAllLevelProgress, type LevelProgress } from '../progress/levelProgress';
 
 type MainMenuStartData = {
   levelId?: string;
 };
 
+type MenuButtonVariant = 'primary' | 'secondary' | 'utility';
+type MenuSettingKey = 'music' | 'sfx' | 'zenParticles' | 'cinematicMotion';
+
+type MenuButtonUI = {
+  container: Phaser.GameObjects.Container;
+  shadow: Phaser.GameObjects.Rectangle;
+  plate: Phaser.GameObjects.Rectangle;
+  glaze: Phaser.GameObjects.Rectangle;
+  label: Phaser.GameObjects.Text;
+  baseFill: number;
+  baseStroke: number;
+  hoverFill: number;
+  hoverStroke: number;
+};
+
+type PanelButtonUI = {
+  bg: Phaser.GameObjects.Rectangle;
+  text: Phaser.GameObjects.Text;
+  baseFill: number;
+  baseStroke: number;
+  hoverFill: number;
+  hoverStroke: number;
+};
+
 type LevelListRowUI = {
   levelIndex: number;
   bg: Phaser.GameObjects.Rectangle;
-  text: Phaser.GameObjects.Text;
+  indexText: Phaser.GameObjects.Text;
+  nameText: Phaser.GameObjects.Text;
+  difficultyText: Phaser.GameObjects.Text;
+  completionDot: Phaser.GameObjects.Arc;
+  completionMark: Phaser.GameObjects.Text;
 };
 
-const LEVEL_GRID_COLUMNS = 5;
+type SettingsRowUI = {
+  key: MenuSettingKey;
+  label: Phaser.GameObjects.Text;
+  description: Phaser.GameObjects.Text;
+  toggleBg: Phaser.GameObjects.Rectangle;
+  toggleText: Phaser.GameObjects.Text;
+};
+
+type MenuTheme = {
+  fonts: {
+    display: string;
+    ui: string;
+    brush: string;
+  };
+  colors: {
+    ink900: number;
+    ink700: number;
+    lacquer: number;
+    paper: number;
+    paperDeep: number;
+    vermillion: number;
+    gold: number;
+    jade: number;
+    indigo: number;
+    sakura: number;
+  };
+  text: {
+    light: string;
+    muted: string;
+    deep: string;
+    warm: string;
+    accent: string;
+  };
+};
+
+const MENU_SETTINGS_STORAGE_KEY = 'mosaik_menu_settings_v1';
+const DEFAULT_MENU_SETTINGS: Record<MenuSettingKey, boolean> = {
+  music: true,
+  sfx: true,
+  zenParticles: true,
+  cinematicMotion: true,
+};
+
+const DIFFICULTY_LABELS: Record<LevelDifficulty, string> = {
+  easy: 'Easy',
+  medium: 'Medium',
+  hard: 'Hard',
+};
+
+const LEVEL_SETTING_COPY: Array<{ key: MenuSettingKey; label: string; description: string }> = [
+  {
+    key: 'music',
+    label: 'Music',
+    description: 'Enable ambient menu audio.',
+  },
+  {
+    key: 'sfx',
+    label: 'Sound FX',
+    description: 'Enable click, hint, and match sounds.',
+  },
+  {
+    key: 'zenParticles',
+    label: 'Sakura Petals',
+    description: 'Show falling petals in the main menu.',
+  },
+  {
+    key: 'cinematicMotion',
+    label: 'Cinematic Motion',
+    description: 'Enable gentle logo and panel animations.',
+  },
+];
+
+const readCssVar = (name: string, fallback: string): string => {
+  if (typeof window === 'undefined') return fallback;
+  const value = window.getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return value || fallback;
+};
+
+const cssHexToNumber = (value: string, fallback: number): number => {
+  const normalized = value.trim().replace('#', '');
+  if (!/^[\da-fA-F]{6}$/.test(normalized)) return fallback;
+  return parseInt(normalized, 16);
+};
+
+const buildMenuTheme = (): MenuTheme => {
+  const displayFont = readCssVar(
+    '--jp-font-display',
+    '"Yu Mincho", "Hiragino Mincho ProN", "MS Mincho", "Noto Serif JP", serif',
+  );
+  const uiFont = readCssVar(
+    '--jp-font-ui',
+    '"Yu Gothic UI", "Hiragino Kaku Gothic ProN", "Meiryo", "Noto Sans JP", sans-serif',
+  );
+  const brushFont = readCssVar(
+    '--jp-font-brush',
+    '"Hiragino Mincho ProN", "Yu Mincho", "MS Mincho", "Noto Serif JP", serif',
+  );
+
+  return {
+    fonts: {
+      display: displayFont,
+      ui: uiFont,
+      brush: brushFont,
+    },
+    colors: {
+      ink900: cssHexToNumber(readCssVar('--jp-color-ink-900', '#130d0c'), 0x130d0c),
+      ink700: cssHexToNumber(readCssVar('--jp-color-ink-700', '#2a1b18'), 0x2a1b18),
+      lacquer: cssHexToNumber(readCssVar('--jp-color-lacquer', '#462521'), 0x462521),
+      paper: cssHexToNumber(readCssVar('--jp-color-paper', '#f3e7d2'), 0xf3e7d2),
+      paperDeep: cssHexToNumber(readCssVar('--jp-color-paper-deep', '#dbc8ac'), 0xdbc8ac),
+      vermillion: cssHexToNumber(readCssVar('--jp-color-vermillion', '#9f2f1f'), 0x9f2f1f),
+      gold: cssHexToNumber(readCssVar('--jp-color-gold', '#d8b476'), 0xd8b476),
+      jade: cssHexToNumber(readCssVar('--jp-color-jade', '#3d6f63'), 0x3d6f63),
+      indigo: cssHexToNumber(readCssVar('--jp-color-indigo', '#23384e'), 0x23384e),
+      sakura: cssHexToNumber(readCssVar('--jp-color-sakura', '#d8a2a7'), 0xd8a2a7),
+    },
+    text: {
+      light: readCssVar('--jp-text-light', '#f9f1e6'),
+      muted: readCssVar('--jp-text-muted', '#d8c6a8'),
+      deep: readCssVar('--jp-text-deep', '#352015'),
+      warm: readCssVar('--jp-text-warm', '#f2dcb7'),
+      accent: readCssVar('--jp-text-accent', '#f3e3c5'),
+    },
+  };
+};
+
+const truncateLabel = (value: string, maxChars: number): string => {
+  if (value.length <= maxChars) return value;
+  return `${value.slice(0, Math.max(0, maxChars - 3)).trim()}...`;
+};
 
 export class MainMenuScene extends Phaser.Scene {
   private static readonly MENU_BACKGROUND_KEY = 'main_menu_background';
 
+  private theme!: MenuTheme;
+  private levels: LevelDefinition[] = [];
+  private selectedLevelIndex: number = 0;
+  private progressByLevelId: Record<string, LevelProgress> = {};
+  private menuSettings: Record<MenuSettingKey, boolean> = { ...DEFAULT_MENU_SETTINGS };
+
   private background!: Phaser.GameObjects.Image;
-  private titleText!: Phaser.GameObjects.Text;
-  private playButtonBg!: Phaser.GameObjects.Rectangle;
-  private playButtonText!: Phaser.GameObjects.Text;
-  private levelsButtonBg!: Phaser.GameObjects.Rectangle;
-  private levelsButtonText!: Phaser.GameObjects.Text;
+  private topShade!: Phaser.GameObjects.Rectangle;
+  private bottomShade!: Phaser.GameObjects.Rectangle;
+  private centerGlow!: Phaser.GameObjects.Ellipse;
+  private petals: Phaser.GameObjects.Ellipse[] = [];
+
+  private logoContainer!: Phaser.GameObjects.Container;
+  private logoHalo!: Phaser.GameObjects.Ellipse;
+  private logoRing!: Phaser.GameObjects.Graphics;
+  private logoTitle!: Phaser.GameObjects.Text;
+
+  private actionPanel!: Phaser.GameObjects.Container;
+  private actionPanelBg!: Phaser.GameObjects.Rectangle;
+  private actionPanelBorder!: Phaser.GameObjects.Rectangle;
+  private playButton!: MenuButtonUI;
+  private levelsButton!: MenuButtonUI;
+  private settingsButton!: MenuButtonUI;
 
   private levelPanelOverlay!: Phaser.GameObjects.Rectangle;
   private levelPanel!: Phaser.GameObjects.Container;
   private levelPanelBg!: Phaser.GameObjects.Rectangle;
   private levelPanelTitle!: Phaser.GameObjects.Text;
-  private levelPanelCloseBg!: Phaser.GameObjects.Rectangle;
-  private levelPanelCloseText!: Phaser.GameObjects.Text;
+  private levelPanelSelectedText!: Phaser.GameObjects.Text;
+  private levelPanelHintText!: Phaser.GameObjects.Text;
+  private levelPanelCloseButton!: PanelButtonUI;
+  private levelPanelStartButton!: PanelButtonUI;
   private levelListContainer!: Phaser.GameObjects.Container;
   private levelListMaskGraphics!: Phaser.GameObjects.Graphics;
   private levelListRows: LevelListRowUI[] = [];
   private levelListViewport: Phaser.Geom.Rectangle = new Phaser.Geom.Rectangle(0, 0, 1, 1);
 
-  private levels: LevelDefinition[] = [];
-  private selectedLevelIndex: number = 0;
   private levelPanelOpen: boolean = false;
   private levelListScrollOffset: number = 0;
   private levelListMaxScroll: number = 0;
-  private levelListRowHeight: number = 46;
-  private levelListRowGap: number = 8;
+  private levelListGridColumns: number = 4;
+  private levelListItemHeight: number = 74;
+  private levelListItemGap: number = 12;
+  private levelListTopPadding: number = 8;
   private isLevelListDragging: boolean = false;
   private dragPointerId: number | null = null;
   private lastDragPointerY: number = 0;
+
+  private settingsOverlay!: Phaser.GameObjects.Rectangle;
+  private settingsPanel!: Phaser.GameObjects.Container;
+  private settingsPanelBg!: Phaser.GameObjects.Rectangle;
+  private settingsTitle!: Phaser.GameObjects.Text;
+  private settingsSubtitle!: Phaser.GameObjects.Text;
+  private settingsCloseButton!: PanelButtonUI;
+  private settingsRows: SettingsRowUI[] = [];
+  private settingsPanelOpen: boolean = false;
 
   constructor() {
     super({ key: 'MainMenuScene' });
@@ -62,6 +248,7 @@ export class MainMenuScene extends Phaser.Scene {
 
   create(data?: MainMenuStartData): void {
     this.cameras.main.roundPixels = true;
+    this.theme = buildMenuTheme();
     this.levels = listLevels();
     if (this.levels.length === 0) {
       throw new Error('No levels available in level catalog.');
@@ -72,40 +259,122 @@ export class MainMenuScene extends Phaser.Scene {
     const requestedIndex = this.levels.findIndex(level => level.id === requestedLevel.id);
     this.selectedLevelIndex = requestedIndex >= 0 ? requestedIndex : 0;
 
+    this.progressByLevelId = getAllLevelProgress();
+    this.menuSettings = this.readMenuSettings();
+
+    this.createBackdropLayer();
+    this.createLogoLayer();
+    this.createActionPanel();
+    this.createLevelPanel();
+    this.createSettingsPanel();
+
+    this.input.on('wheel', this.handleLevelListWheel, this);
+    this.input.on('pointerdown', this.handlePointerDown, this);
+    this.input.on('pointermove', this.handlePointerMove, this);
+    this.input.on('pointerup', this.handlePointerUp, this);
+    this.input.on('pointerupoutside', this.handlePointerUp, this);
+
     const { width, height } = this.scale.gameSize;
-    this.background = this.add.image(width / 2, height / 2, MainMenuScene.MENU_BACKGROUND_KEY).setDepth(-100);
+    this.updateLevelTexts();
+    this.refreshSettingsRows();
+    this.layout(width, height);
+    this.scale.on(Phaser.Scale.Events.RESIZE, this.handleResize, this);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.handleShutdown, this);
+
+    this.playAmbientMotion();
+  }
+
+  private createBackdropLayer(): void {
+    const { width, height } = this.scale.gameSize;
+    this.background = this.add.image(width / 2, height / 2, MainMenuScene.MENU_BACKGROUND_KEY).setDepth(-120);
     this.background.setScrollFactor(0);
 
-    this.titleText = this.add.text(0, 0, 'Mosaik', {
-      fontFamily: 'monospace',
-      fontSize: '56px',
+    this.topShade = this.add.rectangle(width / 2, 0, width, Math.max(1, Math.round(height * 0.44)), this.theme.colors.ink900, 0.64)
+      .setOrigin(0.5, 0)
+      .setDepth(-116);
+    this.bottomShade = this.add.rectangle(width / 2, height, width, Math.max(1, Math.round(height * 0.42)), this.theme.colors.ink900, 0.82)
+      .setOrigin(0.5, 1)
+      .setDepth(-116);
+    this.centerGlow = this.add.ellipse(
+      width * 0.5,
+      height * 0.7,
+      Math.max(220, Math.round(width * 0.45)),
+      Math.max(180, Math.round(height * 0.24)),
+      this.theme.colors.gold,
+      0.17,
+    ).setDepth(-115);
+
+    const petalCount = 16;
+    for (let i = 0; i < petalCount; i++) {
+      const petal = this.add.ellipse(0, 0, 10, 6, this.theme.colors.sakura, Phaser.Math.FloatBetween(0.2, 0.48))
+        .setDepth(-112)
+        .setScale(Phaser.Math.FloatBetween(0.8, 1.3));
+      this.petals.push(petal);
+      this.resetPetal(petal, true);
+    }
+  }
+
+  private createLogoLayer(): void {
+    this.logoContainer = this.add.container(0, 0).setDepth(140);
+    this.logoHalo = this.add.ellipse(0, 0, 260, 140, this.theme.colors.gold, 0.14);
+    this.logoRing = this.add.graphics();
+    this.logoTitle = this.add.text(0, -6, 'MOSAIK', {
+      fontFamily: this.theme.fonts.display,
+      fontSize: '66px',
       fontStyle: 'bold',
-      color: '#f6fbff',
-      stroke: '#0d1328',
-      strokeThickness: 8,
-    }).setOrigin(0.5).setDepth(100);
+      color: this.theme.text.light,
+      stroke: '#100a09',
+      strokeThickness: 9,
+      shadow: {
+        offsetX: 0,
+        offsetY: 3,
+        color: '#000000',
+        blur: 6,
+        fill: true,
+      },
+    }).setOrigin(0.5);
 
-    this.playButtonBg = this.add.rectangle(0, 0, 240, 58, 0x2f6a45, 0.96)
-      .setDepth(101)
-      .setStrokeStyle(2, 0x123320, 1)
-      .setInteractive({ useHandCursor: true });
-    this.playButtonText = this.add.text(0, 0, 'Play', {
-      fontFamily: 'monospace',
-      fontSize: '28px',
-      color: '#ffffff',
-    }).setOrigin(0.5).setDepth(102).setInteractive({ useHandCursor: true });
+    this.logoContainer.add([
+      this.logoHalo,
+      this.logoRing,
+      this.logoTitle,
+    ]);
+  }
 
-    this.levelsButtonBg = this.add.rectangle(0, 0, 240, 52, 0x334d81, 0.96)
-      .setDepth(101)
-      .setStrokeStyle(2, 0x0d1328, 1)
-      .setInteractive({ useHandCursor: true });
-    this.levelsButtonText = this.add.text(0, 0, 'Levels', {
-      fontFamily: 'monospace',
-      fontSize: '24px',
-      color: '#ffffff',
-    }).setOrigin(0.5).setDepth(102).setInteractive({ useHandCursor: true });
+  private createActionPanel(): void {
+    this.actionPanel = this.add.container(0, 0).setDepth(160);
+    this.actionPanelBg = this.add.rectangle(0, 0, 420, 380, this.theme.colors.ink700, 0.78)
+      .setStrokeStyle(2, this.theme.colors.gold, 0.55);
+    this.actionPanelBorder = this.add.rectangle(0, 0, 414, 374, this.theme.colors.ink700, 0)
+      .setStrokeStyle(1, this.theme.colors.paper, 0.26);
 
-    this.levelPanelOverlay = this.add.rectangle(0, 0, 10, 10, 0x000000, 0.62)
+    this.playButton = this.createMenuButton(
+      'Play',
+      'primary',
+      () => this.startSelectedLevel(),
+    );
+    this.levelsButton = this.createMenuButton(
+      'Levels',
+      'secondary',
+      () => this.toggleLevelPanel(true),
+    );
+    this.settingsButton = this.createMenuButton(
+      'Settings',
+      'utility',
+      () => this.toggleSettingsPanel(true),
+    );
+
+    this.actionPanel.add([
+      this.actionPanelBg,
+      this.actionPanelBorder,
+      this.playButton.container,
+      this.levelsButton.container,
+      this.settingsButton.container,
+    ]);
+  }
+
+  private createLevelPanel(): void {
+    this.levelPanelOverlay = this.add.rectangle(0, 0, 10, 10, this.theme.colors.ink900, 0.72)
       .setDepth(500)
       .setVisible(false)
       .setAlpha(0)
@@ -115,31 +384,57 @@ export class MainMenuScene extends Phaser.Scene {
       .setDepth(510)
       .setVisible(false)
       .setAlpha(0)
-      .setScale(0.96);
+      .setScale(0.97);
 
-    this.levelPanelBg = this.add.rectangle(0, 0, 420, 500, 0x1a2b4e, 0.98)
-      .setStrokeStyle(2, 0x0d1328, 1)
+    this.levelPanelBg = this.add.rectangle(0, 0, 640, 620, this.theme.colors.ink700, 0.96)
+      .setStrokeStyle(2, this.theme.colors.gold, 0.82)
       .setInteractive();
-    this.levelPanelTitle = this.add.text(0, 0, 'Select Level', {
-      fontFamily: 'monospace',
-      fontSize: '26px',
-      color: '#ffffff',
+    this.levelPanelTitle = this.add.text(0, -248, 'Level Select', {
+      fontFamily: this.theme.fonts.display,
+      fontSize: '44px',
+      color: this.theme.text.light,
+      stroke: '#130d0c',
+      strokeThickness: 5,
+    }).setOrigin(0.5);
+    this.levelPanelSelectedText = this.add.text(0, -206, '', {
+      fontFamily: this.theme.fonts.ui,
+      fontSize: '20px',
+      color: this.theme.text.muted,
+      align: 'center',
+    }).setOrigin(0.5);
+    this.levelPanelHintText = this.add.text(0, 242, 'Press start to play the selected level', {
+      fontFamily: this.theme.fonts.ui,
+      fontSize: '15px',
+      color: this.theme.text.muted,
+      align: 'center',
     }).setOrigin(0.5);
 
-    this.levelPanelCloseBg = this.add.rectangle(0, 0, 88, 34, 0x334d81, 1)
-      .setStrokeStyle(2, 0x0d1328, 1)
-      .setInteractive({ useHandCursor: true });
-    this.levelPanelCloseText = this.add.text(0, 0, 'Close', {
-      fontFamily: 'monospace',
-      fontSize: '15px',
-      color: '#ffffff',
-    }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    this.levelPanelCloseButton = this.createPanelButton(
+      'Close',
+      this.theme.colors.indigo,
+      this.theme.colors.paperDeep,
+      this.theme.colors.jade,
+      this.theme.colors.gold,
+      () => this.toggleLevelPanel(false),
+    );
+    this.levelPanelStartButton = this.createPanelButton(
+      'Start Selected Level',
+      this.theme.colors.vermillion,
+      this.theme.colors.gold,
+      this.theme.colors.lacquer,
+      this.theme.colors.gold,
+      () => this.startSelectedLevel(),
+    );
 
     this.levelPanel.add([
       this.levelPanelBg,
       this.levelPanelTitle,
-      this.levelPanelCloseBg,
-      this.levelPanelCloseText,
+      this.levelPanelSelectedText,
+      this.levelPanelHintText,
+      this.levelPanelCloseButton.bg,
+      this.levelPanelCloseButton.text,
+      this.levelPanelStartButton.bg,
+      this.levelPanelStartButton.text,
     ]);
 
     this.levelListContainer = this.add.container(0, 0).setDepth(515).setVisible(false);
@@ -147,39 +442,429 @@ export class MainMenuScene extends Phaser.Scene {
     this.levelListContainer.setMask(this.levelListMaskGraphics.createGeometryMask());
 
     for (let levelIndex = 0; levelIndex < this.levels.length; levelIndex++) {
-      const rowBg = this.add.rectangle(0, 0, 200, 42, 0x1d2640, 0.95)
-        .setStrokeStyle(2, 0x0d1328, 1)
+      const rowBg = this.add.rectangle(0, 0, 120, 82, this.theme.colors.paperDeep, 0.94)
+        .setStrokeStyle(2, this.theme.colors.gold, 0.62)
         .setInteractive({ useHandCursor: true });
-      const rowText = this.add.text(0, 0, '', {
-        fontFamily: 'monospace',
-        fontSize: '17px',
-        color: '#e3ebff',
+      const indexText = this.add.text(0, -16, String(levelIndex + 1).padStart(2, '0'), {
+        fontFamily: this.theme.fonts.display,
+        fontSize: '26px',
+        color: this.theme.text.deep,
       }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+      const nameText = this.add.text(0, 8, this.levels[levelIndex]?.name ?? '', {
+        fontFamily: this.theme.fonts.ui,
+        fontSize: '12px',
+        color: this.theme.text.deep,
+        align: 'center',
+      }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+      const difficultyText = this.add.text(0, 26, '', {
+        fontFamily: this.theme.fonts.ui,
+        fontSize: '11px',
+        color: this.theme.text.deep,
+      }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+      const completionDot = this.add.circle(0, 0, 8, this.theme.colors.jade, 0.88);
+      const completionMark = this.add.text(0, 0, 'v', {
+        fontFamily: this.theme.fonts.ui,
+        fontSize: '12px',
+        color: this.theme.text.accent,
+        fontStyle: 'bold',
+      }).setOrigin(0.5);
 
       rowBg.on('pointerdown', () => this.handleLevelRowPressed(levelIndex));
-      rowText.on('pointerdown', () => this.handleLevelRowPressed(levelIndex));
-      this.levelListRows.push({ levelIndex, bg: rowBg, text: rowText });
-      this.levelListContainer.add([rowBg, rowText]);
+      indexText.on('pointerdown', () => this.handleLevelRowPressed(levelIndex));
+      nameText.on('pointerdown', () => this.handleLevelRowPressed(levelIndex));
+      difficultyText.on('pointerdown', () => this.handleLevelRowPressed(levelIndex));
+
+      const row: LevelListRowUI = {
+        levelIndex,
+        bg: rowBg,
+        indexText,
+        nameText,
+        difficultyText,
+        completionDot,
+        completionMark,
+      };
+
+      this.levelListRows.push(row);
+      this.levelListContainer.add([
+        rowBg,
+        indexText,
+        nameText,
+        difficultyText,
+        completionDot,
+        completionMark,
+      ]);
     }
 
-    this.playButtonBg.on('pointerdown', () => this.startSelectedLevel());
-    this.playButtonText.on('pointerdown', () => this.startSelectedLevel());
-    this.levelsButtonBg.on('pointerdown', () => this.toggleLevelPanel());
-    this.levelsButtonText.on('pointerdown', () => this.toggleLevelPanel());
     this.levelPanelOverlay.on('pointerdown', () => this.toggleLevelPanel(false));
-    this.levelPanelCloseBg.on('pointerdown', () => this.toggleLevelPanel(false));
-    this.levelPanelCloseText.on('pointerdown', () => this.toggleLevelPanel(false));
+  }
 
-    this.input.on('wheel', this.handleLevelListWheel, this);
-    this.input.on('pointerdown', this.handlePointerDown, this);
-    this.input.on('pointermove', this.handlePointerMove, this);
-    this.input.on('pointerup', this.handlePointerUp, this);
-    this.input.on('pointerupoutside', this.handlePointerUp, this);
+  private createSettingsPanel(): void {
+    this.settingsOverlay = this.add.rectangle(0, 0, 10, 10, this.theme.colors.ink900, 0.72)
+      .setDepth(520)
+      .setVisible(false)
+      .setAlpha(0)
+      .setInteractive({ useHandCursor: true });
+    this.settingsOverlay.on('pointerdown', () => this.toggleSettingsPanel(false));
 
-    this.updateLevelTexts();
-    this.layout(width, height);
-    this.scale.on(Phaser.Scale.Events.RESIZE, this.handleResize, this);
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.handleShutdown, this);
+    this.settingsPanel = this.add.container(0, 0).setDepth(530).setVisible(false).setAlpha(0).setScale(0.97);
+    this.settingsPanelBg = this.add.rectangle(0, 0, 560, 460, this.theme.colors.ink700, 0.96)
+      .setStrokeStyle(2, this.theme.colors.gold, 0.84)
+      .setInteractive();
+    this.settingsTitle = this.add.text(0, -168, 'Settings', {
+      fontFamily: this.theme.fonts.display,
+      fontSize: '40px',
+      color: this.theme.text.light,
+      stroke: '#130d0c',
+      strokeThickness: 5,
+    }).setOrigin(0.5);
+    this.settingsSubtitle = this.add.text(0, -130, 'Customize your menu experience', {
+      fontFamily: this.theme.fonts.ui,
+      fontSize: '16px',
+      color: this.theme.text.muted,
+      align: 'center',
+    }).setOrigin(0.5);
+
+    this.settingsCloseButton = this.createPanelButton(
+      'Close',
+      this.theme.colors.indigo,
+      this.theme.colors.paperDeep,
+      this.theme.colors.jade,
+      this.theme.colors.gold,
+      () => this.toggleSettingsPanel(false),
+    );
+
+    this.settingsPanel.add([
+      this.settingsPanelBg,
+      this.settingsTitle,
+      this.settingsSubtitle,
+      this.settingsCloseButton.bg,
+      this.settingsCloseButton.text,
+    ]);
+
+    this.settingsRows = LEVEL_SETTING_COPY.map(setting =>
+      this.createSettingsRow(setting.key, setting.label, setting.description),
+    );
+  }
+
+  private createMenuButton(
+    labelText: string,
+    variant: MenuButtonVariant,
+    onPress: () => void,
+  ): MenuButtonUI {
+    const palette = this.getMenuButtonPalette(variant);
+    const container = this.add.container(0, 0);
+    const shadow = this.add.rectangle(4, 6, 320, 72, this.theme.colors.ink900, 0.36).setOrigin(0.5);
+    const plate = this.add.rectangle(0, 0, 320, 72, palette.baseFill, 0.96)
+      .setStrokeStyle(2, palette.baseStroke, 1)
+      .setInteractive({ useHandCursor: true });
+    const glaze = this.add.rectangle(0, -18, 304, 24, this.theme.colors.paper, 0.12);
+    const label = this.add.text(0, 0, labelText, {
+      fontFamily: '"Yu Gothic UI Semibold", "Yu Gothic UI", "Meiryo", "Noto Sans JP", sans-serif',
+      fontSize: '30px',
+      fontStyle: 'bold',
+      color: this.theme.text.light,
+      stroke: '#130d0c',
+      strokeThickness: 2,
+      letterSpacing: 0.6,
+    }).setOrigin(0.5);
+
+    const button: MenuButtonUI = {
+      container,
+      shadow,
+      plate,
+      glaze,
+      label,
+      baseFill: palette.baseFill,
+      baseStroke: palette.baseStroke,
+      hoverFill: palette.hoverFill,
+      hoverStroke: palette.hoverStroke,
+    };
+
+    plate.on('pointerover', () => this.setMenuButtonHover(button, true));
+    plate.on('pointerout', () => this.setMenuButtonHover(button, false));
+    plate.on('pointerdown', () => {
+      this.tweens.add({
+        targets: button.container,
+        scaleX: 0.98,
+        scaleY: 0.98,
+        duration: 70,
+        yoyo: true,
+        ease: 'Sine.easeInOut',
+      });
+      onPress();
+    });
+
+    container.add([shadow, plate, glaze, label]);
+    return button;
+  }
+
+  private createPanelButton(
+    labelText: string,
+    baseFill: number,
+    baseStroke: number,
+    hoverFill: number,
+    hoverStroke: number,
+    onPress: () => void,
+  ): PanelButtonUI {
+    const bg = this.add.rectangle(0, 0, 120, 44, baseFill, 0.96)
+      .setStrokeStyle(2, baseStroke, 1)
+      .setInteractive({ useHandCursor: true });
+    const text = this.add.text(0, 0, labelText, {
+      fontFamily: this.theme.fonts.ui,
+      fontSize: '18px',
+      color: this.theme.text.light,
+      fontStyle: 'bold',
+    }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+
+    const button: PanelButtonUI = {
+      bg,
+      text,
+      baseFill,
+      baseStroke,
+      hoverFill,
+      hoverStroke,
+    };
+
+    const applyHover = (hovered: boolean): void => {
+      if (hovered) {
+        bg.setFillStyle(button.hoverFill, 0.98);
+        bg.setStrokeStyle(2, button.hoverStroke, 1);
+        return;
+      }
+      bg.setFillStyle(button.baseFill, 0.96);
+      bg.setStrokeStyle(2, button.baseStroke, 1);
+    };
+
+    bg.on('pointerover', () => applyHover(true));
+    bg.on('pointerout', () => applyHover(false));
+    bg.on('pointerdown', () => onPress());
+    text.on('pointerdown', () => onPress());
+
+    return button;
+  }
+
+  private createSettingsRow(key: MenuSettingKey, labelText: string, descriptionText: string): SettingsRowUI {
+    const label = this.add.text(0, 0, labelText, {
+      fontFamily: this.theme.fonts.ui,
+      fontSize: '24px',
+      color: this.theme.text.light,
+      fontStyle: 'bold',
+    }).setOrigin(0, 0.5);
+    const description = this.add.text(0, 0, descriptionText, {
+      fontFamily: this.theme.fonts.ui,
+      fontSize: '14px',
+      color: this.theme.text.muted,
+    }).setOrigin(0, 0.5);
+
+    const toggleBg = this.add.rectangle(0, 0, 140, 44, this.theme.colors.jade, 1)
+      .setStrokeStyle(2, this.theme.colors.paperDeep, 1)
+      .setInteractive({ useHandCursor: true });
+    const toggleText = this.add.text(0, 0, 'On', {
+      fontFamily: this.theme.fonts.ui,
+      fontSize: '16px',
+      color: this.theme.text.light,
+      fontStyle: 'bold',
+    }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+
+    toggleBg.on('pointerdown', () => this.toggleMenuSetting(key));
+    toggleText.on('pointerdown', () => this.toggleMenuSetting(key));
+
+    this.settingsPanel.add([label, description, toggleBg, toggleText]);
+    return {
+      key,
+      label,
+      description,
+      toggleBg,
+      toggleText,
+    };
+  }
+
+  private getMenuButtonPalette(variant: MenuButtonVariant): {
+    baseFill: number;
+    baseStroke: number;
+    hoverFill: number;
+    hoverStroke: number;
+  } {
+    if (variant === 'primary') {
+      return {
+        baseFill: this.theme.colors.vermillion,
+        baseStroke: this.theme.colors.gold,
+        hoverFill: this.theme.colors.lacquer,
+        hoverStroke: this.theme.colors.gold,
+      };
+    }
+
+    if (variant === 'secondary') {
+      return {
+        baseFill: this.theme.colors.indigo,
+        baseStroke: this.theme.colors.paperDeep,
+        hoverFill: this.theme.colors.jade,
+        hoverStroke: this.theme.colors.gold,
+      };
+    }
+
+    return {
+      baseFill: this.theme.colors.ink700,
+      baseStroke: this.theme.colors.paperDeep,
+      hoverFill: this.theme.colors.jade,
+      hoverStroke: this.theme.colors.gold,
+    };
+  }
+
+  private setMenuButtonHover(button: MenuButtonUI, hovered: boolean): void {
+    this.tweens.killTweensOf(button.container);
+    if (hovered) {
+      button.plate.setFillStyle(button.hoverFill, 0.98);
+      button.plate.setStrokeStyle(2, button.hoverStroke, 1);
+      this.tweens.add({
+        targets: button.container,
+        scaleX: 1.015,
+        scaleY: 1.015,
+        duration: 120,
+        ease: 'Sine.easeOut',
+      });
+      return;
+    }
+
+    button.plate.setFillStyle(button.baseFill, 0.96);
+    button.plate.setStrokeStyle(2, button.baseStroke, 1);
+    this.tweens.add({
+      targets: button.container,
+      scaleX: 1,
+      scaleY: 1,
+      duration: 120,
+      ease: 'Sine.easeOut',
+    });
+  }
+
+  private resizeMenuButton(
+    button: MenuButtonUI,
+    width: number,
+    height: number,
+    labelFontSize: number,
+  ): void {
+    button.shadow.setSize(width, height);
+    button.shadow.setDisplaySize(width, height);
+    button.plate.setSize(width, height);
+    button.plate.setDisplaySize(width, height);
+    button.glaze.setSize(width - 12, Math.max(14, Math.round(height * 0.34)));
+    button.glaze.setDisplaySize(width - 12, Math.max(14, Math.round(height * 0.34)));
+    button.glaze.setPosition(0, -Math.round(height * 0.25));
+
+    button.label.setPosition(0, 0);
+    button.label.setFontSize(`${labelFontSize}px`);
+  }
+
+  private refreshSettingsRows(): void {
+    for (const row of this.settingsRows) {
+      const enabled = this.menuSettings[row.key];
+      row.toggleText.setText(enabled ? 'On' : 'Off');
+      row.toggleBg.setFillStyle(
+        enabled ? this.theme.colors.jade : this.theme.colors.vermillion,
+        1,
+      );
+      row.toggleText.setColor(enabled ? this.theme.text.light : this.theme.text.warm);
+    }
+  }
+
+  private toggleMenuSetting(key: MenuSettingKey): void {
+    this.menuSettings[key] = !this.menuSettings[key];
+    this.persistMenuSettings();
+    this.refreshSettingsRows();
+
+    if (key === 'zenParticles') {
+      for (const petal of this.petals) {
+        petal.setVisible(this.menuSettings.zenParticles);
+      }
+    }
+  }
+
+  private readMenuSettings(): Record<MenuSettingKey, boolean> {
+    if (typeof window === 'undefined' || !window.localStorage) {
+      return { ...DEFAULT_MENU_SETTINGS };
+    }
+
+    const raw = window.localStorage.getItem(MENU_SETTINGS_STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_MENU_SETTINGS };
+
+    try {
+      const parsed = JSON.parse(raw) as Partial<Record<MenuSettingKey, unknown>>;
+      const normalized: Record<MenuSettingKey, boolean> = { ...DEFAULT_MENU_SETTINGS };
+      for (const key of Object.keys(DEFAULT_MENU_SETTINGS) as MenuSettingKey[]) {
+        if (typeof parsed[key] === 'boolean') {
+          normalized[key] = parsed[key] as boolean;
+        }
+      }
+      return normalized;
+    } catch {
+      return { ...DEFAULT_MENU_SETTINGS };
+    }
+  }
+
+  private persistMenuSettings(): void {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    try {
+      window.localStorage.setItem(MENU_SETTINGS_STORAGE_KEY, JSON.stringify(this.menuSettings));
+    } catch {
+      // Keep menu interactions resilient even if storage is blocked.
+    }
+  }
+
+  private playAmbientMotion(): void {
+    if (this.menuSettings.cinematicMotion) {
+      this.tweens.add({
+        targets: this.logoContainer,
+        y: this.logoContainer.y + 8,
+        duration: 3600,
+        ease: 'Sine.easeInOut',
+        yoyo: true,
+        repeat: -1,
+      });
+      this.tweens.add({
+        targets: this.centerGlow,
+        alpha: 0.28,
+        duration: 3000,
+        ease: 'Sine.easeInOut',
+        yoyo: true,
+        repeat: -1,
+      });
+    }
+
+    for (const petal of this.petals) {
+      petal.setVisible(this.menuSettings.zenParticles);
+      this.animatePetal(petal);
+    }
+  }
+
+  private animatePetal(petal: Phaser.GameObjects.Ellipse): void {
+    const { width, height } = this.scale.gameSize;
+    const fallDuration = Phaser.Math.Between(9000, 14000);
+    const driftDistance = Phaser.Math.Between(-140, 140);
+
+    this.tweens.add({
+      targets: petal,
+      y: height + Phaser.Math.Between(40, 90),
+      x: petal.x + driftDistance,
+      angle: petal.angle + Phaser.Math.Between(-180, 180),
+      duration: fallDuration,
+      ease: 'Sine.easeInOut',
+      repeat: -1,
+      onRepeat: () => this.resetPetal(petal, false),
+    });
+  }
+
+  private resetPetal(petal: Phaser.GameObjects.Ellipse, firstSpawn: boolean): void {
+    const { width, height } = this.scale.gameSize;
+    const spawnY = firstSpawn
+      ? Phaser.Math.Between(-Math.round(height * 0.6), Math.round(height * 0.8))
+      : Phaser.Math.Between(-220, -40);
+    petal.setPosition(
+      Phaser.Math.Between(-60, Math.round(width + 60)),
+      spawnY,
+    );
+    petal.setAlpha(Phaser.Math.FloatBetween(0.2, 0.5));
+    petal.setScale(Phaser.Math.FloatBetween(0.75, 1.35));
+    petal.setAngle(Phaser.Math.Between(-30, 30));
   }
 
   private handleResize(gameSize: Phaser.Structs.Size): void {
@@ -193,12 +878,19 @@ export class MainMenuScene extends Phaser.Scene {
     this.input.off('pointermove', this.handlePointerMove, this);
     this.input.off('pointerup', this.handlePointerUp, this);
     this.input.off('pointerupoutside', this.handlePointerUp, this);
-    this.tweens.killTweensOf([this.levelPanelOverlay, this.levelPanel]);
+    this.tweens.killTweensOf([
+      this.logoContainer,
+      this.centerGlow,
+      ...this.petals,
+      this.levelPanelOverlay,
+      this.levelPanel,
+      this.settingsOverlay,
+      this.settingsPanel,
+    ]);
   }
 
   private handleLevelRowPressed(levelIndex: number): void {
     this.selectLevel(levelIndex);
-    this.toggleLevelPanel(false);
   }
 
   private handleLevelListWheel(
@@ -251,27 +943,63 @@ export class MainMenuScene extends Phaser.Scene {
   }
 
   private updateLevelTexts(): void {
+    this.progressByLevelId = getAllLevelProgress();
+    this.updateSelectedLevelText();
     this.refreshLevelListRows();
     if (this.levelPanelOpen) {
       this.scrollSelectedLevelIntoView();
     }
   }
 
+  private updateSelectedLevelText(): void {
+    const level = this.levels[this.selectedLevelIndex];
+    if (!level) return;
+
+    const difficultyLabel = DIFFICULTY_LABELS[level.difficulty];
+    this.levelPanelSelectedText.setText(
+      `Selected: ${level.name} (${difficultyLabel})`,
+    );
+  }
+
+  private getDifficultyAccent(difficulty: LevelDifficulty): number {
+    if (difficulty === 'easy') return this.theme.colors.jade;
+    if (difficulty === 'medium') return this.theme.colors.gold;
+    return this.theme.colors.vermillion;
+  }
+
   private refreshLevelListRows(): void {
     for (const row of this.levelListRows) {
+      const level = this.levels[row.levelIndex];
+      if (!level) continue;
+
+      const progress = this.progressByLevelId[level.id];
       const isSelected = row.levelIndex === this.selectedLevelIndex;
-      row.text.setText(String(row.levelIndex + 1));
+      const accent = this.getDifficultyAccent(level.difficulty);
+      const difficultyLabel = DIFFICULTY_LABELS[level.difficulty];
+
+      row.indexText.setText(String(row.levelIndex + 1).padStart(2, '0'));
+      row.nameText.setText(truncateLabel(level.name, 13));
+      row.difficultyText.setText(difficultyLabel.toUpperCase());
 
       if (isSelected) {
-        row.bg.setFillStyle(0x2f6a45, 0.97);
-        row.bg.setStrokeStyle(2, 0x123320, 1);
-        row.text.setColor('#ffffff');
-        continue;
+        row.bg.setFillStyle(this.theme.colors.vermillion, 0.96);
+        row.bg.setStrokeStyle(3, this.theme.colors.gold, 1);
+        row.indexText.setColor(this.theme.text.light);
+        row.nameText.setColor(this.theme.text.light);
+        row.difficultyText.setColor(this.theme.text.warm);
+      } else {
+        row.bg.setFillStyle(this.theme.colors.paperDeep, progress?.completed ? 0.98 : 0.9);
+        row.bg.setStrokeStyle(2, accent, progress?.completed ? 0.95 : 0.56);
+        row.indexText.setColor(this.theme.text.deep);
+        row.nameText.setColor(progress?.completed ? this.theme.text.deep : '#5f4a39');
+        row.difficultyText.setColor(progress?.completed ? '#513f2f' : '#7f6750');
       }
 
-      row.bg.setFillStyle(0x1d2640, 0.95);
-      row.bg.setStrokeStyle(2, 0x0d1328, 1);
-      row.text.setColor('#e3ebff');
+      row.completionDot.setFillStyle(
+        progress?.completed ? this.theme.colors.jade : this.theme.colors.ink700,
+        progress?.completed ? 0.94 : 0.34,
+      );
+      row.completionMark.setVisible(progress?.completed === true);
     }
   }
 
@@ -279,21 +1007,26 @@ export class MainMenuScene extends Phaser.Scene {
     const targetState = forceOpen ?? !this.levelPanelOpen;
     if (targetState === this.levelPanelOpen) return;
 
+    if (targetState && this.settingsPanelOpen) {
+      this.toggleSettingsPanel(false);
+    }
+
     this.levelPanelOpen = targetState;
     this.isLevelListDragging = false;
     this.dragPointerId = null;
     this.tweens.killTweensOf([this.levelPanelOverlay, this.levelPanel]);
 
     if (targetState) {
-      this.scrollSelectedLevelIntoView();
+      this.updateLevelTexts();
       this.levelListContainer.setVisible(true);
       this.levelPanelOverlay.setVisible(true).setAlpha(0);
-      this.levelPanel.setVisible(true).setAlpha(0).setScale(0.96);
+      this.levelPanel.setVisible(true).setAlpha(0).setScale(0.97);
+      this.scrollSelectedLevelIntoView();
 
       this.tweens.add({
         targets: this.levelPanelOverlay,
         alpha: 1,
-        duration: 140,
+        duration: 150,
         ease: 'Sine.easeOut',
       });
       this.tweens.add({
@@ -301,7 +1034,7 @@ export class MainMenuScene extends Phaser.Scene {
         alpha: 1,
         scaleX: 1,
         scaleY: 1,
-        duration: 180,
+        duration: 190,
         ease: 'Back.Out',
       });
       return;
@@ -310,7 +1043,7 @@ export class MainMenuScene extends Phaser.Scene {
     this.tweens.add({
       targets: this.levelPanelOverlay,
       alpha: 0,
-      duration: 120,
+      duration: 130,
       ease: 'Sine.easeIn',
       onComplete: () => {
         if (!this.levelPanelOpen) this.levelPanelOverlay.setVisible(false);
@@ -319,15 +1052,69 @@ export class MainMenuScene extends Phaser.Scene {
     this.tweens.add({
       targets: this.levelPanel,
       alpha: 0,
-      scaleX: 0.97,
-      scaleY: 0.97,
-      duration: 120,
+      scaleX: 0.98,
+      scaleY: 0.98,
+      duration: 130,
       ease: 'Sine.easeIn',
       onComplete: () => {
         if (!this.levelPanelOpen) {
           this.levelPanel.setVisible(false);
           this.levelListContainer.setVisible(false);
         }
+      },
+    });
+  }
+
+  private toggleSettingsPanel(forceOpen?: boolean): void {
+    const targetState = forceOpen ?? !this.settingsPanelOpen;
+    if (targetState === this.settingsPanelOpen) return;
+
+    if (targetState && this.levelPanelOpen) {
+      this.toggleLevelPanel(false);
+    }
+
+    this.settingsPanelOpen = targetState;
+    this.tweens.killTweensOf([this.settingsOverlay, this.settingsPanel]);
+
+    if (targetState) {
+      this.refreshSettingsRows();
+      this.settingsOverlay.setVisible(true).setAlpha(0);
+      this.settingsPanel.setVisible(true).setAlpha(0).setScale(0.97);
+      this.tweens.add({
+        targets: this.settingsOverlay,
+        alpha: 1,
+        duration: 150,
+        ease: 'Sine.easeOut',
+      });
+      this.tweens.add({
+        targets: this.settingsPanel,
+        alpha: 1,
+        scaleX: 1,
+        scaleY: 1,
+        duration: 190,
+        ease: 'Back.Out',
+      });
+      return;
+    }
+
+    this.tweens.add({
+      targets: this.settingsOverlay,
+      alpha: 0,
+      duration: 130,
+      ease: 'Sine.easeIn',
+      onComplete: () => {
+        if (!this.settingsPanelOpen) this.settingsOverlay.setVisible(false);
+      },
+    });
+    this.tweens.add({
+      targets: this.settingsPanel,
+      alpha: 0,
+      scaleX: 0.98,
+      scaleY: 0.98,
+      duration: 130,
+      ease: 'Sine.easeIn',
+      onComplete: () => {
+        if (!this.settingsPanelOpen) this.settingsPanel.setVisible(false);
       },
     });
   }
@@ -343,9 +1130,9 @@ export class MainMenuScene extends Phaser.Scene {
   }
 
   private scrollSelectedLevelIntoView(): void {
-    const rowIndex = this.selectedLevelIndex;
-    const rowTop = rowIndex * (this.levelListRowHeight + this.levelListRowGap);
-    const rowBottom = rowTop + this.levelListRowHeight;
+    const rowIndex = Math.floor(this.selectedLevelIndex / this.levelListGridColumns);
+    const rowTop = this.levelListTopPadding + rowIndex * (this.levelListItemHeight + this.levelListItemGap);
+    const rowBottom = rowTop + this.levelListItemHeight;
     const viewportHeight = this.levelListViewport.height;
 
     if (rowTop < this.levelListScrollOffset) {
@@ -359,7 +1146,7 @@ export class MainMenuScene extends Phaser.Scene {
   }
 
   private applyLevelListScroll(): void {
-    this.levelListContainer.y = -this.levelListScrollOffset;
+    this.levelListContainer.y = -Math.round(this.levelListScrollOffset);
   }
 
   private isPointInsideLevelListViewport(x: number, y: number): boolean {
@@ -369,103 +1156,11 @@ export class MainMenuScene extends Phaser.Scene {
   private layout(width: number, height: number): void {
     this.cameras.main.setViewport(0, 0, width, height);
     this.layoutBackground(width, height);
-
-    const titleY = Math.round(height * 0.16);
-    this.titleText.setPosition(width / 2, titleY);
-    this.titleText.setFontSize(`${Phaser.Math.Clamp(Math.round(height * 0.078), 36, 60)}px`);
-
-    const playY = Math.round(height * 0.34);
-    const playWidth = Phaser.Math.Clamp(Math.round(width * 0.42), 180, 280);
-    const playHeight = Phaser.Math.Clamp(Math.round(height * 0.082), 46, 62);
-    this.playButtonBg.setPosition(width / 2, playY);
-    this.playButtonBg.setSize(playWidth, playHeight);
-    this.playButtonBg.setDisplaySize(playWidth, playHeight);
-    this.playButtonText.setPosition(width / 2, playY);
-    this.playButtonText.setFontSize(`${Phaser.Math.Clamp(Math.round(playHeight * 0.48), 22, 34)}px`);
-
-    const levelsY = playY + playHeight + Phaser.Math.Clamp(Math.round(height * 0.035), 16, 26);
-    const levelsWidth = playWidth;
-    const levelsHeight = Phaser.Math.Clamp(Math.round(playHeight * 0.9), 42, 56);
-    this.levelsButtonBg.setPosition(width / 2, levelsY);
-    this.levelsButtonBg.setSize(levelsWidth, levelsHeight);
-    this.levelsButtonBg.setDisplaySize(levelsWidth, levelsHeight);
-    this.levelsButtonText.setPosition(width / 2, levelsY);
-    this.levelsButtonText.setFontSize(`${Phaser.Math.Clamp(Math.round(levelsHeight * 0.48), 18, 30)}px`);
-
-    this.levelPanelOverlay.setPosition(width / 2, height / 2);
-    this.levelPanelOverlay.setSize(width, height);
-    this.levelPanelOverlay.setDisplaySize(width, height);
-
-    const panelWidth = Phaser.Math.Clamp(Math.round(width * 0.86), 320, 560);
-    const panelHeight = Phaser.Math.Clamp(Math.round(height * 0.8), 320, 700);
-    this.levelPanel.setPosition(width / 2, height / 2);
-    this.levelPanelBg.setSize(panelWidth, panelHeight);
-    this.levelPanelBg.setDisplaySize(panelWidth, panelHeight);
-
-    const titleYInPanel = -panelHeight / 2 + Phaser.Math.Clamp(Math.round(panelHeight * 0.1), 34, 56);
-    this.levelPanelTitle.setPosition(0, titleYInPanel);
-    this.levelPanelTitle.setFontSize(`${Phaser.Math.Clamp(Math.round(panelHeight * 0.06), 20, 32)}px`);
-
-    const closeWidth = Phaser.Math.Clamp(Math.round(panelWidth * 0.22), 84, 124);
-    const closeHeight = Phaser.Math.Clamp(Math.round(panelHeight * 0.08), 32, 48);
-    this.levelPanelCloseBg.setSize(closeWidth, closeHeight);
-    this.levelPanelCloseBg.setDisplaySize(closeWidth, closeHeight);
-    this.levelPanelCloseBg.setPosition(
-      panelWidth / 2 - closeWidth / 2 - 14,
-      titleYInPanel,
-    );
-    this.levelPanelCloseText.setPosition(this.levelPanelCloseBg.x, this.levelPanelCloseBg.y);
-    this.levelPanelCloseText.setFontSize(`${Phaser.Math.Clamp(Math.round(closeHeight * 0.45), 14, 22)}px`);
-
-    const panelLeft = width / 2 - panelWidth / 2;
-    const panelTop = height / 2 - panelHeight / 2;
-    const viewportPadX = Phaser.Math.Clamp(Math.round(panelWidth * 0.06), 14, 30);
-    const viewportTop = panelTop + Phaser.Math.Clamp(Math.round(panelHeight * 0.17), 66, 102);
-    const viewportBottomPad = Phaser.Math.Clamp(Math.round(panelHeight * 0.08), 18, 36);
-    const viewportWidth = panelWidth - viewportPadX * 2;
-    const viewportHeight = Math.max(120, panelHeight - (viewportTop - panelTop) - viewportBottomPad);
-    this.levelListViewport.setTo(panelLeft + viewportPadX, viewportTop, viewportWidth, viewportHeight);
-
-    this.levelListMaskGraphics.clear();
-    this.levelListMaskGraphics.fillStyle(0xffffff, 1);
-    this.levelListMaskGraphics.fillRect(
-      this.levelListViewport.x,
-      this.levelListViewport.y,
-      this.levelListViewport.width,
-      this.levelListViewport.height,
-    );
-
-    const gridColumns = LEVEL_GRID_COLUMNS;
-    const gridRows = Math.max(1, Math.ceil(this.levelListRows.length / gridColumns));
-    const colGap = Phaser.Math.Clamp(Math.round(viewportWidth * 0.03), 6, 14);
-    const rowGap = Phaser.Math.Clamp(Math.round(viewportHeight * 0.03), 6, 14);
-    const buttonWidthByGrid = Math.floor((viewportWidth - colGap * (gridColumns - 1)) / gridColumns);
-    const buttonHeightByGrid = Math.floor((viewportHeight - rowGap * (gridRows - 1)) / gridRows);
-    const buttonSize = Math.max(30, Math.min(buttonWidthByGrid, buttonHeightByGrid));
-    const gridWidth = buttonSize * gridColumns + colGap * (gridColumns - 1);
-    const gridHeight = buttonSize * gridRows + rowGap * (gridRows - 1);
-    const gridStartX = Math.round(this.levelListViewport.x + (this.levelListViewport.width - gridWidth) / 2 + buttonSize / 2);
-    const gridStartY = Math.round(this.levelListViewport.y + (this.levelListViewport.height - gridHeight) / 2 + buttonSize / 2);
-    const rowFontSize = Phaser.Math.Clamp(Math.round(buttonSize * 0.42), 14, 26);
-    this.levelListRowHeight = buttonSize;
-    this.levelListRowGap = rowGap;
-
-    for (let i = 0; i < this.levelListRows.length; i++) {
-      const row = this.levelListRows[i];
-      const gridRow = Math.floor(i / gridColumns);
-      const gridCol = i % gridColumns;
-      const rowX = gridStartX + gridCol * (buttonSize + colGap);
-      const rowY = gridStartY + gridRow * (buttonSize + rowGap);
-      row.bg.setPosition(rowX, rowY);
-      row.bg.setSize(buttonSize, buttonSize);
-      row.bg.setDisplaySize(buttonSize, buttonSize);
-      row.text.setPosition(rowX, rowY);
-      row.text.setFontSize(`${rowFontSize}px`);
-    }
-
-    this.levelListMaxScroll = 0;
-    this.levelListScrollOffset = 0;
-    this.applyLevelListScroll();
+    this.layoutAtmosphere(width, height);
+    this.layoutLogo(width, height);
+    this.layoutActionPanel(width, height);
+    this.layoutLevelPanel(width, height);
+    this.layoutSettingsPanel(width, height);
   }
 
   private layoutBackground(width: number, height: number): void {
@@ -478,4 +1173,254 @@ export class MainMenuScene extends Phaser.Scene {
 
     this.background.setScale(coverScale);
   }
+
+  private layoutAtmosphere(width: number, height: number): void {
+    this.topShade.setPosition(width / 2, 0);
+    this.topShade.setSize(width, Math.max(1, Math.round(height * 0.44)));
+    this.topShade.setDisplaySize(width, Math.max(1, Math.round(height * 0.44)));
+
+    this.bottomShade.setPosition(width / 2, height);
+    this.bottomShade.setSize(width, Math.max(1, Math.round(height * 0.44)));
+    this.bottomShade.setDisplaySize(width, Math.max(1, Math.round(height * 0.44)));
+
+    this.centerGlow.setPosition(width * 0.5, height * 0.72);
+    this.centerGlow.setSize(
+      Math.max(220, Math.round(width * 0.45)),
+      Math.max(180, Math.round(height * 0.24)),
+    );
+  }
+
+  private layoutLogo(width: number, height: number): void {
+    const shortEdge = Math.min(width, height);
+    const logoY = Math.round(height * 0.17);
+    const ringRadius = Phaser.Math.Clamp(Math.round(shortEdge * 0.12), 70, 116);
+
+    this.logoContainer.setPosition(width / 2, logoY);
+    this.logoHalo.setSize(ringRadius * 2.4, ringRadius * 1.4);
+
+    this.logoRing.clear();
+    this.logoRing.lineStyle(Math.max(5, Math.round(ringRadius * 0.11)), this.theme.colors.gold, 0.76);
+    this.logoRing.beginPath();
+    this.logoRing.arc(0, 0, ringRadius, Phaser.Math.DegToRad(24), Phaser.Math.DegToRad(344), false);
+    this.logoRing.strokePath();
+
+    const titleSize = Phaser.Math.Clamp(Math.round(shortEdge * 0.08), 44, 78);
+    this.logoTitle.setFontSize(`${titleSize}px`);
+  }
+
+  private layoutActionPanel(width: number, height: number): void {
+    const isNarrow = width < 760;
+    const panelWidth = isNarrow
+      ? Phaser.Math.Clamp(Math.round(width * 0.9), 280, 520)
+      : Phaser.Math.Clamp(Math.round(width * 0.48), 340, 520);
+    const panelHeight = Phaser.Math.Clamp(Math.round(height * (isNarrow ? 0.42 : 0.38)), 230, 360);
+    const panelY = Math.round(height * (isNarrow ? 0.61 : 0.56));
+
+    this.actionPanel.setPosition(width / 2, panelY);
+    this.actionPanelBg.setSize(panelWidth, panelHeight);
+    this.actionPanelBg.setDisplaySize(panelWidth, panelHeight);
+    this.actionPanelBorder.setSize(panelWidth - 8, panelHeight - 8);
+    this.actionPanelBorder.setDisplaySize(panelWidth - 8, panelHeight - 8);
+
+    const buttonWidth = panelWidth - Phaser.Math.Clamp(Math.round(panelWidth * 0.16), 36, 78);
+    const buttonHeight = Phaser.Math.Clamp(Math.round(panelHeight * 0.17), 56, 76);
+    const buttonGap = Phaser.Math.Clamp(Math.round(buttonHeight * 0.28), 14, 22);
+    const startY = -panelHeight / 2 + Phaser.Math.Clamp(Math.round(panelHeight * 0.28), 70, 116);
+
+    this.playButton.container.setPosition(0, startY);
+    this.levelsButton.container.setPosition(0, startY + buttonHeight + buttonGap);
+    this.settingsButton.container.setPosition(0, startY + (buttonHeight + buttonGap) * 2);
+
+    const labelSize = Phaser.Math.Clamp(Math.round(buttonHeight * 0.44), 20, 32);
+    this.resizeMenuButton(this.playButton, buttonWidth, buttonHeight, labelSize);
+    this.resizeMenuButton(this.levelsButton, buttonWidth, buttonHeight, labelSize);
+    this.resizeMenuButton(this.settingsButton, buttonWidth, buttonHeight, labelSize);
+  }
+
+  private layoutLevelPanel(width: number, height: number): void {
+    this.levelPanelOverlay.setPosition(width / 2, height / 2);
+    this.levelPanelOverlay.setSize(width, height);
+    this.levelPanelOverlay.setDisplaySize(width, height);
+
+    const panelWidth = Phaser.Math.Clamp(Math.round(width * 0.9), 340, 920);
+    const panelHeight = Phaser.Math.Clamp(Math.round(height * 0.86), 360, 820);
+    this.levelPanel.setPosition(width / 2, height / 2);
+    this.levelPanelBg.setSize(panelWidth, panelHeight);
+    this.levelPanelBg.setDisplaySize(panelWidth, panelHeight);
+
+    const titleY = -panelHeight / 2 + Phaser.Math.Clamp(Math.round(panelHeight * 0.11), 36, 70);
+    this.levelPanelTitle.setPosition(0, titleY);
+    this.levelPanelTitle.setFontSize(`${Phaser.Math.Clamp(Math.round(panelHeight * 0.065), 26, 48)}px`);
+
+    this.levelPanelSelectedText.setPosition(0, titleY + Phaser.Math.Clamp(Math.round(panelHeight * 0.08), 28, 52));
+    this.levelPanelSelectedText.setFontSize(`${Phaser.Math.Clamp(Math.round(panelHeight * 0.032), 14, 24)}px`);
+
+    const closeWidth = Phaser.Math.Clamp(Math.round(panelWidth * 0.16), 94, 146);
+    const closeHeight = Phaser.Math.Clamp(Math.round(panelHeight * 0.085), 38, 58);
+    this.levelPanelCloseButton.bg.setPosition(
+      panelWidth / 2 - closeWidth / 2 - 18,
+      titleY + Math.round(closeHeight * 0.08),
+    );
+    this.levelPanelCloseButton.bg.setSize(closeWidth, closeHeight);
+    this.levelPanelCloseButton.bg.setDisplaySize(closeWidth, closeHeight);
+    this.levelPanelCloseButton.text.setPosition(
+      this.levelPanelCloseButton.bg.x,
+      this.levelPanelCloseButton.bg.y,
+    );
+    this.levelPanelCloseButton.text.setFontSize(
+      `${Phaser.Math.Clamp(Math.round(closeHeight * 0.38), 14, 22)}px`,
+    );
+
+    const startWidth = Phaser.Math.Clamp(Math.round(panelWidth * 0.42), 180, 360);
+    const startHeight = Phaser.Math.Clamp(Math.round(panelHeight * 0.09), 40, 64);
+    this.levelPanelStartButton.bg.setPosition(0, panelHeight / 2 - startHeight * 0.86);
+    this.levelPanelStartButton.bg.setSize(startWidth, startHeight);
+    this.levelPanelStartButton.bg.setDisplaySize(startWidth, startHeight);
+    this.levelPanelStartButton.text.setPosition(
+      this.levelPanelStartButton.bg.x,
+      this.levelPanelStartButton.bg.y,
+    );
+    this.levelPanelStartButton.text.setFontSize(
+      `${Phaser.Math.Clamp(Math.round(startHeight * 0.36), 14, 24)}px`,
+    );
+    this.levelPanelHintText.setPosition(0, this.levelPanelStartButton.bg.y - Math.round(startHeight * 0.9));
+    this.levelPanelHintText.setFontSize(
+      `${Phaser.Math.Clamp(Math.round(startHeight * 0.3), 12, 18)}px`,
+    );
+
+    const panelLeft = width / 2 - panelWidth / 2;
+    const panelTop = height / 2 - panelHeight / 2;
+    const viewportPadX = Phaser.Math.Clamp(Math.round(panelWidth * 0.05), 14, 34);
+    const headerHeight = Phaser.Math.Clamp(Math.round(panelHeight * 0.24), 96, 170);
+    const footerHeight = Phaser.Math.Clamp(Math.round(panelHeight * 0.23), 94, 170);
+    const viewportX = panelLeft + viewportPadX;
+    const viewportY = panelTop + headerHeight;
+    const viewportWidth = panelWidth - viewportPadX * 2;
+    const viewportHeight = Math.max(120, panelHeight - headerHeight - footerHeight);
+
+    this.levelListViewport.setTo(viewportX, viewportY, viewportWidth, viewportHeight);
+
+    this.levelListMaskGraphics.clear();
+    this.levelListMaskGraphics.fillStyle(0xffffff, 1);
+    this.levelListMaskGraphics.fillRect(
+      this.levelListViewport.x,
+      this.levelListViewport.y,
+      this.levelListViewport.width,
+      this.levelListViewport.height,
+    );
+
+    this.levelListGridColumns =
+      width < 480
+        ? 2
+        : width < 700
+          ? 3
+          : width < 1024
+            ? 4
+            : 5;
+    const gridRows = Math.max(1, Math.ceil(this.levelListRows.length / this.levelListGridColumns));
+    const colGap = Phaser.Math.Clamp(Math.round(viewportWidth * 0.02), 8, 16);
+    const rowGap = Phaser.Math.Clamp(Math.round(viewportHeight * 0.05), 10, 18);
+    const cardWidthRaw = Math.floor((viewportWidth - colGap * (this.levelListGridColumns - 1)) / this.levelListGridColumns);
+    const cardWidth = Phaser.Math.Clamp(cardWidthRaw, 92, 152);
+    const cardHeight = Phaser.Math.Clamp(Math.round(cardWidth * 0.78), 72, 110);
+    const gridWidth = cardWidth * this.levelListGridColumns + colGap * (this.levelListGridColumns - 1);
+    const gridStartX = Math.round(viewportX + (viewportWidth - gridWidth) / 2 + cardWidth / 2);
+    const gridStartY = Math.round(viewportY + cardHeight / 2 + 8);
+
+    const indexFontSize = Phaser.Math.Clamp(Math.round(cardHeight * 0.33), 18, 34);
+    const nameFontSize = Phaser.Math.Clamp(Math.round(cardHeight * 0.15), 10, 15);
+    const difficultyFontSize = Phaser.Math.Clamp(Math.round(cardHeight * 0.14), 9, 14);
+    this.levelListItemHeight = cardHeight;
+    this.levelListItemGap = rowGap;
+    this.levelListTopPadding = 8;
+
+    for (let i = 0; i < this.levelListRows.length; i++) {
+      const row = this.levelListRows[i];
+      const gridRow = Math.floor(i / this.levelListGridColumns);
+      const gridCol = i % this.levelListGridColumns;
+      const rowX = gridStartX + gridCol * (cardWidth + colGap);
+      const rowY = gridStartY + gridRow * (cardHeight + rowGap);
+
+      row.bg.setPosition(rowX, rowY);
+      row.bg.setSize(cardWidth, cardHeight);
+      row.bg.setDisplaySize(cardWidth, cardHeight);
+      row.indexText.setPosition(rowX, rowY - Math.round(cardHeight * 0.2));
+      row.indexText.setFontSize(`${indexFontSize}px`);
+      row.nameText.setPosition(rowX, rowY + Math.round(cardHeight * 0.04));
+      row.nameText.setFontSize(`${nameFontSize}px`);
+      row.nameText.setWordWrapWidth(cardWidth - 12, true);
+      row.difficultyText.setPosition(rowX, rowY + Math.round(cardHeight * 0.27));
+      row.difficultyText.setFontSize(`${difficultyFontSize}px`);
+      row.completionDot.setPosition(
+        rowX + cardWidth / 2 - Phaser.Math.Clamp(Math.round(cardWidth * 0.11), 10, 16),
+        rowY - cardHeight / 2 + Phaser.Math.Clamp(Math.round(cardHeight * 0.11), 10, 16),
+      );
+      row.completionDot.setRadius(Phaser.Math.Clamp(Math.round(cardHeight * 0.08), 7, 12));
+      row.completionMark.setPosition(row.completionDot.x, row.completionDot.y);
+      row.completionMark.setFontSize(`${Phaser.Math.Clamp(Math.round(cardHeight * 0.14), 10, 16)}px`);
+    }
+
+    const contentHeight = gridRows * cardHeight + (gridRows - 1) * rowGap + 16;
+    this.levelListMaxScroll = Math.max(0, contentHeight - viewportHeight);
+    this.levelListScrollOffset = Phaser.Math.Clamp(this.levelListScrollOffset, 0, this.levelListMaxScroll);
+    this.applyLevelListScroll();
+  }
+
+  private layoutSettingsPanel(width: number, height: number): void {
+    this.settingsOverlay.setPosition(width / 2, height / 2);
+    this.settingsOverlay.setSize(width, height);
+    this.settingsOverlay.setDisplaySize(width, height);
+
+    const panelWidth = Phaser.Math.Clamp(Math.round(width * 0.82), 320, 620);
+    const panelHeight = Phaser.Math.Clamp(Math.round(height * 0.72), 320, 560);
+    this.settingsPanel.setPosition(width / 2, height / 2);
+    this.settingsPanelBg.setSize(panelWidth, panelHeight);
+    this.settingsPanelBg.setDisplaySize(panelWidth, panelHeight);
+
+    const titleY = -panelHeight / 2 + Phaser.Math.Clamp(Math.round(panelHeight * 0.14), 44, 76);
+    this.settingsTitle.setPosition(0, titleY);
+    this.settingsTitle.setFontSize(`${Phaser.Math.Clamp(Math.round(panelHeight * 0.1), 26, 46)}px`);
+
+    this.settingsSubtitle.setPosition(0, titleY + Phaser.Math.Clamp(Math.round(panelHeight * 0.1), 28, 48));
+    this.settingsSubtitle.setFontSize(`${Phaser.Math.Clamp(Math.round(panelHeight * 0.035), 13, 20)}px`);
+
+    const closeWidth = Phaser.Math.Clamp(Math.round(panelWidth * 0.2), 90, 132);
+    const closeHeight = Phaser.Math.Clamp(Math.round(panelHeight * 0.1), 38, 56);
+    this.settingsCloseButton.bg.setPosition(
+      panelWidth / 2 - closeWidth / 2 - 16,
+      titleY + Math.round(closeHeight * 0.1),
+    );
+    this.settingsCloseButton.bg.setSize(closeWidth, closeHeight);
+    this.settingsCloseButton.bg.setDisplaySize(closeWidth, closeHeight);
+    this.settingsCloseButton.text.setPosition(
+      this.settingsCloseButton.bg.x,
+      this.settingsCloseButton.bg.y,
+    );
+    this.settingsCloseButton.text.setFontSize(
+      `${Phaser.Math.Clamp(Math.round(closeHeight * 0.38), 14, 22)}px`,
+    );
+
+    const rowAreaTop = -panelHeight / 2 + Phaser.Math.Clamp(Math.round(panelHeight * 0.34), 106, 178);
+    const rowGap = Phaser.Math.Clamp(Math.round(panelHeight * 0.18), 58, 88);
+    const toggleWidth = Phaser.Math.Clamp(Math.round(panelWidth * 0.27), 118, 180);
+    const toggleHeight = Phaser.Math.Clamp(Math.round(panelHeight * 0.1), 36, 52);
+    const labelX = -panelWidth / 2 + Phaser.Math.Clamp(Math.round(panelWidth * 0.08), 22, 36);
+    const toggleX = panelWidth / 2 - Phaser.Math.Clamp(Math.round(panelWidth * 0.08), 22, 36) - toggleWidth / 2;
+
+    for (let i = 0; i < this.settingsRows.length; i++) {
+      const row = this.settingsRows[i];
+      const rowY = rowAreaTop + i * rowGap;
+      row.label.setPosition(labelX, rowY - 10);
+      row.label.setFontSize(`${Phaser.Math.Clamp(Math.round(panelHeight * 0.052), 18, 30)}px`);
+      row.description.setPosition(labelX, rowY + 14);
+      row.description.setFontSize(`${Phaser.Math.Clamp(Math.round(panelHeight * 0.03), 12, 17)}px`);
+
+      row.toggleBg.setPosition(toggleX, rowY + 2);
+      row.toggleBg.setSize(toggleWidth, toggleHeight);
+      row.toggleBg.setDisplaySize(toggleWidth, toggleHeight);
+      row.toggleText.setPosition(toggleX, rowY + 2);
+      row.toggleText.setFontSize(`${Phaser.Math.Clamp(Math.round(toggleHeight * 0.34), 13, 20)}px`);
+    }
+  }
 }
+

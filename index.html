@@ -5,13 +5,37 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>Mosaik</title>
     <style>
+      :root {
+        --jp-font-display: "Yu Mincho", "Hiragino Mincho ProN", "MS Mincho", "Noto Serif JP", serif;
+        --jp-font-ui: "Yu Gothic UI", "Hiragino Kaku Gothic ProN", "Meiryo", "Noto Sans JP", sans-serif;
+        --jp-font-brush: "Hiragino Mincho ProN", "Yu Mincho", "MS Mincho", "Noto Serif JP", serif;
+
+        --jp-color-ink-900: #130d0c;
+        --jp-color-ink-700: #2a1b18;
+        --jp-color-lacquer: #462521;
+        --jp-color-paper: #f3e7d2;
+        --jp-color-paper-deep: #dbc8ac;
+        --jp-color-vermillion: #9f2f1f;
+        --jp-color-gold: #d8b476;
+        --jp-color-jade: #3d6f63;
+        --jp-color-indigo: #23384e;
+        --jp-color-sakura: #d8a2a7;
+
+        --jp-text-light: #f9f1e6;
+        --jp-text-muted: #d8c6a8;
+        --jp-text-deep: #352015;
+        --jp-text-warm: #f2dcb7;
+        --jp-text-accent: #f3e3c5;
+      }
       * { margin: 0; padding: 0; box-sizing: border-box; }
       html, body {
         width: 100%;
         height: 100%;
       }
       body {
-        background: #16213e;
+        background:
+          radial-gradient(circle at 50% 72%, rgba(216, 180, 118, 0.16), rgba(19, 13, 12, 0) 42%),
+          linear-gradient(180deg, #1e1513 0%, #130d0c 100%);
         overflow: hidden;
         overscroll-behavior: none;
         touch-action: none;
