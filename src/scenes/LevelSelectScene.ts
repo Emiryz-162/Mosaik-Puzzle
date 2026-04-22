@@ -80,6 +80,7 @@ export class LevelSelectScene extends Phaser.Scene {
   private selectedLevelCaption: HTMLParagraphElement | null = null;
   private levelButtons: HTMLButtonElement[] = [];
   private playButton: HTMLButtonElement | null = null;
+  private isTransitioning = false;
 
   constructor() {
     super({ key: 'LevelSelectScene' });
@@ -96,6 +97,7 @@ export class LevelSelectScene extends Phaser.Scene {
 
   create(data?: LevelSelectStartData): void {
     this.cameras.main.roundPixels = false;
+    this.isTransitioning = false;
     this.theme = buildLevelTheme();
     this.levels = listLevels();
     this.progressByLevelId = getAllLevelProgress();
@@ -641,12 +643,12 @@ export class LevelSelectScene extends Phaser.Scene {
     if (!level) {
       return;
     }
-    this.scene.start('GameScene', { levelId: level.id });
+    this.transitionTo('GameScene', { levelId: level.id });
   }
 
   private goBackToMenu(): void {
     const level = this.levels[this.selectedLevelIndex];
-    this.scene.start('MainMenuScene', { levelId: level?.id ?? DEFAULT_LEVEL_ID });
+    this.transitionTo('MainMenuScene', { levelId: level?.id ?? DEFAULT_LEVEL_ID });
   }
 
   private handleResize(gameSize: Phaser.Structs.Size): void {
@@ -684,6 +686,24 @@ export class LevelSelectScene extends Phaser.Scene {
 
     this.root?.remove();
     this.root = null;
+  }
+
+  private transitionTo(sceneKey: string, data?: Record<string, unknown>): void {
+    if (this.isTransitioning) {
+      return;
+    }
+    this.isTransitioning = true;
+
+    // Ensure DOM overlay and listeners are gone before swapping scenes.
+    this.destroyDomLevelPanel();
+    window.removeEventListener('resize', this.handleWindowResize);
+    window.visualViewport?.removeEventListener('resize', this.handleWindowResize);
+    document.removeEventListener('keydown', this.handleDocumentKeyDown);
+    this.scale.off(Phaser.Scale.Events.RESIZE, this.handleResize, this);
+
+    this.time.delayedCall(0, () => {
+      this.scene.start(sceneKey, data);
+    });
   }
 
   private readonly handleWindowResize = (): void => {

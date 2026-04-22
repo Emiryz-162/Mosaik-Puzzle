@@ -248,6 +248,23 @@ export class MainMenuScene extends Phaser.Scene {
 
   create(data?: MainMenuStartData): void {
     this.cameras.main.roundPixels = false;
+    // Scene instances are reused across start/stop cycles in Phaser.
+    // Clear object caches so we never touch references destroyed in a previous run.
+    this.petals = [];
+    this.levelListRows = [];
+    this.settingsRows = [];
+    this.levelPanelOpen = false;
+    this.settingsPanelOpen = false;
+    this.levelListScrollOffset = 0;
+    this.levelListMaxScroll = 0;
+    this.levelListContentHeight = 0;
+    this.isLevelListDragging = false;
+    this.dragPointerId = null;
+    this.lastDragPointerY = 0;
+    this.isLevelScrollbarDragging = false;
+    this.scrollbarPointerId = null;
+    this.scrollbarDragPointerOffsetY = 0;
+
     this.theme = buildMenuTheme();
     this.levels = listLevels();
     if (this.levels.length === 0) {
