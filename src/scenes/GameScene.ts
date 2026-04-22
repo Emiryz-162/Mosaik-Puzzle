@@ -12,6 +12,7 @@ import {
   ROTATION_ANIM_DURATION,
 } from '../config';
 import { GameState } from '../types';
+import { DEFAULT_LEVEL_ID, getDefaultLevel, getLevelById } from '../levels/catalog';
 
 type SettingKey = 'music' | 'sfx' | 'haptic';
 
@@ -101,9 +102,11 @@ export class GameScene extends Phaser.Scene {
     this.background = this.add.image(width / 2, height / 2, 'game_background').setDepth(-100);
     this.background.setScrollFactor(0);
 
+    const levelDefinition = getLevelById(DEFAULT_LEVEL_ID) ?? getDefaultLevel();
+
     this.board = new Board(this, (tile) => this.selectionManager.onTileClick(tile));
     this.selectionManager = new SelectionManager(this, this.board);
-    this.board.build(width, height);
+    this.board.build(width, height, levelDefinition);
     this.createUiLayer();
     this.updateMoveText();
     this.refreshSettingsRows();

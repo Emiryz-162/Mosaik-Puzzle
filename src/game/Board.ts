@@ -5,6 +5,8 @@ import {
   TILE_SIZE, TILE_GAP, PYRAMID_LAYERS, PYRAMID_LAYER_SIZES,
   TILE_TYPES, REVEAL_DURATION,
 } from '../config';
+import { getDefaultLevel } from '../levels/catalog';
+import type { LevelDefinition } from '../levels/types';
 
 export class Board {
   private scene: Phaser.Scene;
@@ -18,7 +20,6 @@ export class Board {
   private tileGapY: number = TILE_GAP;
   private tileStepX: number = Tile.getTemplateMetrics(TILE_SIZE).faceWidth + TILE_GAP;
   private tileStepY: number = Tile.getTemplateMetrics(TILE_SIZE).faceHeight + TILE_GAP;
-  private nextTypeAssignIndex: number = 0;
   private layoutRotationAngle: number = 0;
   private layoutHalfTurnParity: 0 | 1 = 0;
   private isRotatingLayout: boolean = false;
@@ -29,7 +30,11 @@ export class Board {
     this.onTileClick = onTileClick;
   }
 
-  build(viewWidth: number = CANVAS_WIDTH, viewHeight: number = CANVAS_HEIGHT): void {
+  build(
+    viewWidth: number = CANVAS_WIDTH,
+    viewHeight: number = CANVAS_HEIGHT,
+    levelDefinition: LevelDefinition = getDefaultLevel(),
+  ): void {
     this.viewWidth = viewWidth;
     this.viewHeight = viewHeight;
     this.layoutRotationTween?.remove();
@@ -57,7 +62,7 @@ export class Board {
       this.tiles.push(layerTiles);
     }
 
-    this.assignInitialPlayableTypes();
+    this.applyLevelDefinition(levelDefinition);
     this.refreshAccessibility();
   }
 
@@ -222,29 +227,21 @@ export class Board {
     return true;
   }
 
-  private layoutTilesAndAssignTypes(typePool: string[]): void {
-    this.nextTypeAssignIndex = 0;
-    this.layoutTiles((tile) => {
-      const type = typePool[this.nextTypeAssignIndex % typePool.length];
-      tile.setType(type);
-      this.nextTypeAssignIndex++;
-    });
-  }
-
-  private assignInitialPlayableTypes(maxAttempts: number = 96): void {
-    if (this.tiles.length === 0) return;
-
-    let fallbackPool = this.buildTypePool();
-    for (let attempt = 0; attempt < maxAttempts; attempt++) {
-      const typePool = this.buildTypePool();
-      fallbackPool = typePool;
-      this.layoutTilesAndAssignTypes(typePool);
-      this.refreshAccessibility();
-      if (this.getAccessibleMatchingPair()) return;
+  private applyLevelDefinition(levelDefinition: LevelDefinition): void {
+    const expectedTileCount = PYRAMID_LAYER_SIZES.reduce((sum, size) => sum + size * size, 0);
+    if (levelDefinition.tileTypesById.length !== expectedTileCount) {
+      throw new Error(
+        `Level ${levelDefinition.id} has ${levelDefinition.tileTypesById.length} tiles, expected ${expectedTileCount}.`,
+      );
     }
 
-    // If attempts fail, keep last generated distribution and continue gracefully.
-    this.layoutTilesAndAssignTypes(fallbackPool);
+    this.layoutTiles((tile) => {
+      const tileType = levelDefinition.tileTypesById[tile.id];
+      if (!tileType) {
+        throw new Error(`Level ${levelDefinition.id} is missing tile type for tile id ${tile.id}.`);
+      }
+      tile.setType(tileType);
+    });
   }
 
   private layoutTiles(onTileLaidOut?: (tile: Tile) => void): void {
@@ -415,27 +412,6 @@ export class Board {
     return this.tiles.flat().filter(tile => !tile.isRemoved);
   }
 
-  private buildTypePool(): string[] {
-    const totalTiles = this.getTotalTileCount();
-    const pairCount = totalTiles / 2;
-    const pool: string[] = [];
-
-    for (let i = 0; i < pairCount; i++) {
-      const type = TILE_TYPES[i % TILE_TYPES.length];
-      pool.push(type, type);
-    }
-
-    return this.shuffle(pool);
-  }
-
-  private shuffle<T>(arr: T[]): T[] {
-    for (let i = arr.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [arr[i], arr[j]] = [arr[j], arr[i]];
-    }
-    return arr;
-  }
-
   private overlaps(a: Tile, b: Tile): boolean {
     // Treat near-touching corners/edges as overlap to avoid visual "front-pass" artifacts.
     const overlapPadding = 1;
@@ -455,9 +431,5 @@ export class Board {
     const bBottom = b.worldY + halfHeightB + overlapPadding;
 
     return aLeft < bRight && aRight > bLeft && aTop < bBottom && aBottom > bTop;
-  }
-
-  private getTotalTileCount(): number {
-    return PYRAMID_LAYER_SIZES.reduce((sum, size) => sum + size * size, 0);
   }
 }
