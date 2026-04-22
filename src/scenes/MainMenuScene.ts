@@ -1153,6 +1153,12 @@ export class MainMenuScene extends Phaser.Scene {
     return Phaser.Geom.Rectangle.Contains(this.levelListViewport, x, y);
   }
 
+  private getUiScale(): number {
+    const zoom = this.scale.zoom;
+    if (!Number.isFinite(zoom) || zoom <= 0) return 1;
+    return 1 / zoom;
+  }
+
   private layout(width: number, height: number): void {
     this.cameras.main.setViewport(0, 0, width, height);
     this.layoutBackground(width, height);
@@ -1191,47 +1197,100 @@ export class MainMenuScene extends Phaser.Scene {
   }
 
   private layoutLogo(width: number, height: number): void {
-    const shortEdge = Math.min(width, height);
-    const logoY = Math.round(height * 0.17);
-    const ringRadius = Phaser.Math.Clamp(Math.round(shortEdge * 0.12), 70, 116);
+    const uiScale = this.getUiScale();
+    const ui = (px: number): number => Math.round(px * uiScale);
+    const logicalWidth = width / uiScale;
+    const logicalHeight = height / uiScale;
+    const shortEdge = Math.min(logicalWidth, logicalHeight);
+    const isMobile = logicalWidth < 560;
+    const isShortViewport = logicalHeight < 560;
+
+    const logoY = Math.round(
+      height * (isShortViewport ? 0.15 : isMobile ? 0.19 : 0.17),
+    );
+    const ringRadius = ui(
+      Phaser.Math.Clamp(
+        Math.round(shortEdge * (isMobile ? 0.12 : 0.11)),
+        isShortViewport ? 42 : 56,
+        128,
+      ),
+    );
 
     this.logoContainer.setPosition(width / 2, logoY);
     this.logoHalo.setSize(ringRadius * 2.4, ringRadius * 1.4);
 
     this.logoRing.clear();
-    this.logoRing.lineStyle(Math.max(5, Math.round(ringRadius * 0.11)), this.theme.colors.gold, 0.76);
+    this.logoRing.lineStyle(
+      Math.max(ui(2), Math.round(ringRadius * 0.11)),
+      this.theme.colors.gold,
+      0.76,
+    );
     this.logoRing.beginPath();
     this.logoRing.arc(0, 0, ringRadius, Phaser.Math.DegToRad(24), Phaser.Math.DegToRad(344), false);
     this.logoRing.strokePath();
 
-    const titleSize = Phaser.Math.Clamp(Math.round(shortEdge * 0.08), 44, 78);
+    const titleSize = ui(
+      Phaser.Math.Clamp(
+        Math.round(shortEdge * (isMobile ? 0.12 : 0.09)),
+        isShortViewport ? 34 : 48,
+        96,
+      ),
+    );
     this.logoTitle.setFontSize(`${titleSize}px`);
   }
 
   private layoutActionPanel(width: number, height: number): void {
-    const isNarrow = width < 760;
-    const panelWidth = isNarrow
-      ? Phaser.Math.Clamp(Math.round(width * 0.9), 280, 520)
-      : Phaser.Math.Clamp(Math.round(width * 0.48), 340, 520);
-    const panelHeight = Phaser.Math.Clamp(Math.round(height * (isNarrow ? 0.42 : 0.38)), 230, 360);
-    const panelY = Math.round(height * (isNarrow ? 0.61 : 0.56));
+    const uiScale = this.getUiScale();
+    const ui = (px: number): number => Math.round(px * uiScale);
+    const logicalWidth = width / uiScale;
+    const logicalHeight = height / uiScale;
+
+    const isNarrow = logicalWidth < 900;
+    const isPhonePortrait = logicalWidth < 560 && logicalHeight >= logicalWidth;
+    const isShortLandscape = logicalHeight < 520 && logicalWidth > logicalHeight;
+
+    const panelWidth = isShortLandscape
+      ? Phaser.Math.Clamp(Math.round(width * 0.7), ui(320), ui(760))
+      : isPhonePortrait
+        ? Phaser.Math.Clamp(Math.round(width * 0.9), ui(300), ui(700))
+        : isNarrow
+          ? Phaser.Math.Clamp(Math.round(width * 0.66), ui(360), ui(760))
+          : Phaser.Math.Clamp(Math.round(width * 0.5), ui(420), ui(760));
+    const panelHeight = isShortLandscape
+      ? Phaser.Math.Clamp(Math.round(height * 0.68), ui(250), ui(420))
+      : isPhonePortrait
+        ? Phaser.Math.Clamp(Math.round(height * 0.42), ui(300), ui(520))
+        : Phaser.Math.Clamp(Math.round(height * (isNarrow ? 0.46 : 0.4)), ui(260), ui(430));
+    const panelY = isShortLandscape
+      ? Math.round(height * 0.58)
+      : isPhonePortrait
+        ? Math.round(height * 0.66)
+        : Math.round(height * (isNarrow ? 0.61 : 0.56));
 
     this.actionPanel.setPosition(width / 2, panelY);
     this.actionPanelBg.setSize(panelWidth, panelHeight);
     this.actionPanelBg.setDisplaySize(panelWidth, panelHeight);
-    this.actionPanelBorder.setSize(panelWidth - 8, panelHeight - 8);
-    this.actionPanelBorder.setDisplaySize(panelWidth - 8, panelHeight - 8);
+    this.actionPanelBorder.setSize(panelWidth - ui(8), panelHeight - ui(8));
+    this.actionPanelBorder.setDisplaySize(panelWidth - ui(8), panelHeight - ui(8));
 
-    const buttonWidth = panelWidth - Phaser.Math.Clamp(Math.round(panelWidth * 0.16), 36, 78);
-    const buttonHeight = Phaser.Math.Clamp(Math.round(panelHeight * 0.17), 56, 76);
-    const buttonGap = Phaser.Math.Clamp(Math.round(buttonHeight * 0.28), 14, 22);
-    const startY = -panelHeight / 2 + Phaser.Math.Clamp(Math.round(panelHeight * 0.28), 70, 116);
+    const buttonWidth = panelWidth - Phaser.Math.Clamp(Math.round(panelWidth * 0.09), ui(22), ui(56));
+    const panelPaddingY = Phaser.Math.Clamp(Math.round(panelHeight * 0.12), ui(16), ui(40));
+    let buttonHeight = Phaser.Math.Clamp(
+      Math.round(panelHeight * (isShortLandscape ? 0.2 : 0.22)),
+      ui(isShortLandscape ? 44 : 56),
+      ui(102),
+    );
+    const buttonGap = Phaser.Math.Clamp(Math.round(buttonHeight * 0.22), ui(10), ui(22));
+    const maxButtonHeight = Math.floor((panelHeight - panelPaddingY * 2 - buttonGap * 2) / 3);
+    buttonHeight = Phaser.Math.Clamp(Math.min(buttonHeight, maxButtonHeight), ui(40), ui(102));
+    const totalButtonsHeight = buttonHeight * 3 + buttonGap * 2;
+    const startY = -Math.round(totalButtonsHeight / 2) + Math.round(buttonHeight / 2);
 
     this.playButton.container.setPosition(0, startY);
     this.levelsButton.container.setPosition(0, startY + buttonHeight + buttonGap);
     this.settingsButton.container.setPosition(0, startY + (buttonHeight + buttonGap) * 2);
 
-    const labelSize = Phaser.Math.Clamp(Math.round(buttonHeight * 0.44), 20, 32);
+    const labelSize = Phaser.Math.Clamp(Math.round(buttonHeight * 0.42), ui(19), ui(40));
     this.resizeMenuButton(this.playButton, buttonWidth, buttonHeight, labelSize);
     this.resizeMenuButton(this.levelsButton, buttonWidth, buttonHeight, labelSize);
     this.resizeMenuButton(this.settingsButton, buttonWidth, buttonHeight, labelSize);
@@ -1242,23 +1301,53 @@ export class MainMenuScene extends Phaser.Scene {
     this.levelPanelOverlay.setSize(width, height);
     this.levelPanelOverlay.setDisplaySize(width, height);
 
-    const panelWidth = Phaser.Math.Clamp(Math.round(width * 0.9), 340, 920);
-    const panelHeight = Phaser.Math.Clamp(Math.round(height * 0.86), 360, 820);
+    const uiScale = this.getUiScale();
+    const ui = (px: number): number => Math.round(px * uiScale);
+    const logicalWidth = width / uiScale;
+    const logicalHeight = height / uiScale;
+    const isPhone = logicalWidth < 560;
+    const isShortViewport = logicalHeight < 560;
+
+    const panelWidth = Phaser.Math.Clamp(
+      Math.round(width * (isPhone ? 0.94 : 0.9)),
+      ui(isPhone ? 300 : 340),
+      ui(920),
+    );
+    const panelHeight = Phaser.Math.Clamp(
+      Math.round(height * (isShortViewport ? 0.92 : 0.86)),
+      ui(isShortViewport ? 320 : 360),
+      ui(820),
+    );
     this.levelPanel.setPosition(width / 2, height / 2);
     this.levelPanelBg.setSize(panelWidth, panelHeight);
     this.levelPanelBg.setDisplaySize(panelWidth, panelHeight);
 
-    const titleY = -panelHeight / 2 + Phaser.Math.Clamp(Math.round(panelHeight * 0.11), 36, 70);
+    const titleY = -panelHeight / 2 + Phaser.Math.Clamp(Math.round(panelHeight * 0.11), ui(36), ui(70));
     this.levelPanelTitle.setPosition(0, titleY);
-    this.levelPanelTitle.setFontSize(`${Phaser.Math.Clamp(Math.round(panelHeight * 0.065), 26, 48)}px`);
+    this.levelPanelTitle.setFontSize(
+      `${Phaser.Math.Clamp(Math.round(panelHeight * 0.065), ui(isPhone ? 22 : 26), ui(48))}px`,
+    );
 
-    this.levelPanelSelectedText.setPosition(0, titleY + Phaser.Math.Clamp(Math.round(panelHeight * 0.08), 28, 52));
-    this.levelPanelSelectedText.setFontSize(`${Phaser.Math.Clamp(Math.round(panelHeight * 0.032), 14, 24)}px`);
+    this.levelPanelSelectedText.setPosition(
+      0,
+      titleY + Phaser.Math.Clamp(Math.round(panelHeight * 0.08), ui(28), ui(52)),
+    );
+    this.levelPanelSelectedText.setFontSize(
+      `${Phaser.Math.Clamp(Math.round(panelHeight * 0.032), ui(isPhone ? 12 : 14), ui(24))}px`,
+    );
 
-    const closeWidth = Phaser.Math.Clamp(Math.round(panelWidth * 0.16), 94, 146);
-    const closeHeight = Phaser.Math.Clamp(Math.round(panelHeight * 0.085), 38, 58);
+    const closeWidth = Phaser.Math.Clamp(
+      Math.round(panelWidth * 0.18),
+      ui(isPhone ? 82 : 94),
+      ui(146),
+    );
+    const closeHeight = Phaser.Math.Clamp(
+      Math.round(panelHeight * 0.085),
+      ui(isPhone ? 34 : 38),
+      ui(58),
+    );
     this.levelPanelCloseButton.bg.setPosition(
-      panelWidth / 2 - closeWidth / 2 - 18,
+      panelWidth / 2 - closeWidth / 2 - ui(18),
       titleY + Math.round(closeHeight * 0.08),
     );
     this.levelPanelCloseButton.bg.setSize(closeWidth, closeHeight);
@@ -1268,11 +1357,19 @@ export class MainMenuScene extends Phaser.Scene {
       this.levelPanelCloseButton.bg.y,
     );
     this.levelPanelCloseButton.text.setFontSize(
-      `${Phaser.Math.Clamp(Math.round(closeHeight * 0.38), 14, 22)}px`,
+      `${Phaser.Math.Clamp(Math.round(closeHeight * 0.38), ui(14), ui(22))}px`,
     );
 
-    const startWidth = Phaser.Math.Clamp(Math.round(panelWidth * 0.42), 180, 360);
-    const startHeight = Phaser.Math.Clamp(Math.round(panelHeight * 0.09), 40, 64);
+    const startWidth = Phaser.Math.Clamp(
+      Math.round(panelWidth * (isPhone ? 0.58 : 0.42)),
+      ui(isPhone ? 160 : 180),
+      ui(360),
+    );
+    const startHeight = Phaser.Math.Clamp(
+      Math.round(panelHeight * 0.09),
+      ui(isPhone ? 36 : 40),
+      ui(64),
+    );
     this.levelPanelStartButton.bg.setPosition(0, panelHeight / 2 - startHeight * 0.86);
     this.levelPanelStartButton.bg.setSize(startWidth, startHeight);
     this.levelPanelStartButton.bg.setDisplaySize(startWidth, startHeight);
@@ -1281,22 +1378,34 @@ export class MainMenuScene extends Phaser.Scene {
       this.levelPanelStartButton.bg.y,
     );
     this.levelPanelStartButton.text.setFontSize(
-      `${Phaser.Math.Clamp(Math.round(startHeight * 0.36), 14, 24)}px`,
+      `${Phaser.Math.Clamp(Math.round(startHeight * 0.36), ui(14), ui(24))}px`,
     );
     this.levelPanelHintText.setPosition(0, this.levelPanelStartButton.bg.y - Math.round(startHeight * 0.9));
     this.levelPanelHintText.setFontSize(
-      `${Phaser.Math.Clamp(Math.round(startHeight * 0.3), 12, 18)}px`,
+      `${Phaser.Math.Clamp(Math.round(startHeight * 0.3), ui(isPhone ? 10 : 12), ui(18))}px`,
     );
 
     const panelLeft = width / 2 - panelWidth / 2;
     const panelTop = height / 2 - panelHeight / 2;
-    const viewportPadX = Phaser.Math.Clamp(Math.round(panelWidth * 0.05), 14, 34);
-    const headerHeight = Phaser.Math.Clamp(Math.round(panelHeight * 0.24), 96, 170);
-    const footerHeight = Phaser.Math.Clamp(Math.round(panelHeight * 0.23), 94, 170);
+    const viewportPadX = Phaser.Math.Clamp(
+      Math.round(panelWidth * 0.05),
+      ui(isPhone ? 10 : 14),
+      ui(34),
+    );
+    const headerHeight = Phaser.Math.Clamp(
+      Math.round(panelHeight * (isShortViewport ? 0.28 : 0.24)),
+      ui(isShortViewport ? 86 : 96),
+      ui(170),
+    );
+    const footerHeight = Phaser.Math.Clamp(
+      Math.round(panelHeight * (isShortViewport ? 0.26 : 0.23)),
+      ui(isShortViewport ? 82 : 94),
+      ui(170),
+    );
     const viewportX = panelLeft + viewportPadX;
     const viewportY = panelTop + headerHeight;
     const viewportWidth = panelWidth - viewportPadX * 2;
-    const viewportHeight = Math.max(120, panelHeight - headerHeight - footerHeight);
+    const viewportHeight = Math.max(ui(120), panelHeight - headerHeight - footerHeight);
 
     this.levelListViewport.setTo(viewportX, viewportY, viewportWidth, viewportHeight);
 
@@ -1310,29 +1419,41 @@ export class MainMenuScene extends Phaser.Scene {
     );
 
     this.levelListGridColumns =
-      width < 480
+      logicalWidth < 480
         ? 2
-        : width < 700
+        : logicalWidth < 700
           ? 3
-          : width < 1024
+          : logicalWidth < 1024
             ? 4
             : 5;
     const gridRows = Math.max(1, Math.ceil(this.levelListRows.length / this.levelListGridColumns));
-    const colGap = Phaser.Math.Clamp(Math.round(viewportWidth * 0.02), 8, 16);
-    const rowGap = Phaser.Math.Clamp(Math.round(viewportHeight * 0.05), 10, 18);
+    const colGap = Phaser.Math.Clamp(Math.round(viewportWidth * 0.02), ui(8), ui(16));
+    const rowGap = Phaser.Math.Clamp(Math.round(viewportHeight * 0.05), ui(10), ui(18));
     const cardWidthRaw = Math.floor((viewportWidth - colGap * (this.levelListGridColumns - 1)) / this.levelListGridColumns);
-    const cardWidth = Phaser.Math.Clamp(cardWidthRaw, 92, 152);
-    const cardHeight = Phaser.Math.Clamp(Math.round(cardWidth * 0.78), 72, 110);
+    const cardWidth = Phaser.Math.Clamp(cardWidthRaw, ui(isPhone ? 84 : 92), ui(152));
+    const cardHeight = Phaser.Math.Clamp(Math.round(cardWidth * 0.78), ui(72), ui(110));
     const gridWidth = cardWidth * this.levelListGridColumns + colGap * (this.levelListGridColumns - 1);
     const gridStartX = Math.round(viewportX + (viewportWidth - gridWidth) / 2 + cardWidth / 2);
-    const gridStartY = Math.round(viewportY + cardHeight / 2 + 8);
+    const gridStartY = Math.round(viewportY + cardHeight / 2 + ui(8));
 
-    const indexFontSize = Phaser.Math.Clamp(Math.round(cardHeight * 0.33), 18, 34);
-    const nameFontSize = Phaser.Math.Clamp(Math.round(cardHeight * 0.15), 10, 15);
-    const difficultyFontSize = Phaser.Math.Clamp(Math.round(cardHeight * 0.14), 9, 14);
+    const indexFontSize = Phaser.Math.Clamp(
+      Math.round(cardHeight * 0.33),
+      ui(isPhone ? 15 : 18),
+      ui(34),
+    );
+    const nameFontSize = Phaser.Math.Clamp(
+      Math.round(cardHeight * 0.15),
+      ui(isPhone ? 9 : 10),
+      ui(15),
+    );
+    const difficultyFontSize = Phaser.Math.Clamp(
+      Math.round(cardHeight * 0.14),
+      ui(isPhone ? 8 : 9),
+      ui(14),
+    );
     this.levelListItemHeight = cardHeight;
     this.levelListItemGap = rowGap;
-    this.levelListTopPadding = 8;
+    this.levelListTopPadding = ui(8);
 
     for (let i = 0; i < this.levelListRows.length; i++) {
       const row = this.levelListRows[i];
@@ -1348,19 +1469,19 @@ export class MainMenuScene extends Phaser.Scene {
       row.indexText.setFontSize(`${indexFontSize}px`);
       row.nameText.setPosition(rowX, rowY + Math.round(cardHeight * 0.04));
       row.nameText.setFontSize(`${nameFontSize}px`);
-      row.nameText.setWordWrapWidth(cardWidth - 12, true);
+      row.nameText.setWordWrapWidth(cardWidth - ui(12), true);
       row.difficultyText.setPosition(rowX, rowY + Math.round(cardHeight * 0.27));
       row.difficultyText.setFontSize(`${difficultyFontSize}px`);
       row.completionDot.setPosition(
-        rowX + cardWidth / 2 - Phaser.Math.Clamp(Math.round(cardWidth * 0.11), 10, 16),
-        rowY - cardHeight / 2 + Phaser.Math.Clamp(Math.round(cardHeight * 0.11), 10, 16),
+        rowX + cardWidth / 2 - Phaser.Math.Clamp(Math.round(cardWidth * 0.11), ui(10), ui(16)),
+        rowY - cardHeight / 2 + Phaser.Math.Clamp(Math.round(cardHeight * 0.11), ui(10), ui(16)),
       );
-      row.completionDot.setRadius(Phaser.Math.Clamp(Math.round(cardHeight * 0.08), 7, 12));
+      row.completionDot.setRadius(Phaser.Math.Clamp(Math.round(cardHeight * 0.08), ui(7), ui(12)));
       row.completionMark.setPosition(row.completionDot.x, row.completionDot.y);
-      row.completionMark.setFontSize(`${Phaser.Math.Clamp(Math.round(cardHeight * 0.14), 10, 16)}px`);
+      row.completionMark.setFontSize(`${Phaser.Math.Clamp(Math.round(cardHeight * 0.14), ui(10), ui(16))}px`);
     }
 
-    const contentHeight = gridRows * cardHeight + (gridRows - 1) * rowGap + 16;
+    const contentHeight = gridRows * cardHeight + (gridRows - 1) * rowGap + ui(16);
     this.levelListMaxScroll = Math.max(0, contentHeight - viewportHeight);
     this.levelListScrollOffset = Phaser.Math.Clamp(this.levelListScrollOffset, 0, this.levelListMaxScroll);
     this.applyLevelListScroll();
@@ -1371,23 +1492,52 @@ export class MainMenuScene extends Phaser.Scene {
     this.settingsOverlay.setSize(width, height);
     this.settingsOverlay.setDisplaySize(width, height);
 
-    const panelWidth = Phaser.Math.Clamp(Math.round(width * 0.82), 320, 620);
-    const panelHeight = Phaser.Math.Clamp(Math.round(height * 0.72), 320, 560);
+    const uiScale = this.getUiScale();
+    const ui = (px: number): number => Math.round(px * uiScale);
+    const logicalWidth = width / uiScale;
+    const logicalHeight = height / uiScale;
+    const isPhone = logicalWidth < 560;
+    const isShortViewport = logicalHeight < 560;
+    const panelWidth = Phaser.Math.Clamp(
+      Math.round(width * (isPhone ? 0.92 : 0.82)),
+      ui(isPhone ? 270 : 300),
+      ui(620),
+    );
+    const panelHeight = Phaser.Math.Clamp(
+      Math.round(height * (isShortViewport ? 0.86 : 0.72)),
+      ui(isShortViewport ? 280 : 320),
+      ui(560),
+    );
     this.settingsPanel.setPosition(width / 2, height / 2);
     this.settingsPanelBg.setSize(panelWidth, panelHeight);
     this.settingsPanelBg.setDisplaySize(panelWidth, panelHeight);
 
-    const titleY = -panelHeight / 2 + Phaser.Math.Clamp(Math.round(panelHeight * 0.14), 44, 76);
+    const titleY = -panelHeight / 2 + Phaser.Math.Clamp(Math.round(panelHeight * 0.14), ui(44), ui(76));
     this.settingsTitle.setPosition(0, titleY);
-    this.settingsTitle.setFontSize(`${Phaser.Math.Clamp(Math.round(panelHeight * 0.1), 26, 46)}px`);
+    this.settingsTitle.setFontSize(
+      `${Phaser.Math.Clamp(Math.round(panelHeight * 0.1), ui(isPhone ? 22 : 26), ui(46))}px`,
+    );
 
-    this.settingsSubtitle.setPosition(0, titleY + Phaser.Math.Clamp(Math.round(panelHeight * 0.1), 28, 48));
-    this.settingsSubtitle.setFontSize(`${Phaser.Math.Clamp(Math.round(panelHeight * 0.035), 13, 20)}px`);
+    this.settingsSubtitle.setPosition(
+      0,
+      titleY + Phaser.Math.Clamp(Math.round(panelHeight * 0.1), ui(28), ui(48)),
+    );
+    this.settingsSubtitle.setFontSize(
+      `${Phaser.Math.Clamp(Math.round(panelHeight * 0.035), ui(isPhone ? 11 : 13), ui(20))}px`,
+    );
 
-    const closeWidth = Phaser.Math.Clamp(Math.round(panelWidth * 0.2), 90, 132);
-    const closeHeight = Phaser.Math.Clamp(Math.round(panelHeight * 0.1), 38, 56);
+    const closeWidth = Phaser.Math.Clamp(
+      Math.round(panelWidth * 0.22),
+      ui(isPhone ? 80 : 90),
+      ui(132),
+    );
+    const closeHeight = Phaser.Math.Clamp(
+      Math.round(panelHeight * 0.1),
+      ui(isPhone ? 34 : 38),
+      ui(56),
+    );
     this.settingsCloseButton.bg.setPosition(
-      panelWidth / 2 - closeWidth / 2 - 16,
+      panelWidth / 2 - closeWidth / 2 - ui(16),
       titleY + Math.round(closeHeight * 0.1),
     );
     this.settingsCloseButton.bg.setSize(closeWidth, closeHeight);
@@ -1397,29 +1547,56 @@ export class MainMenuScene extends Phaser.Scene {
       this.settingsCloseButton.bg.y,
     );
     this.settingsCloseButton.text.setFontSize(
-      `${Phaser.Math.Clamp(Math.round(closeHeight * 0.38), 14, 22)}px`,
+      `${Phaser.Math.Clamp(Math.round(closeHeight * 0.38), ui(14), ui(22))}px`,
     );
 
-    const rowAreaTop = -panelHeight / 2 + Phaser.Math.Clamp(Math.round(panelHeight * 0.34), 106, 178);
-    const rowGap = Phaser.Math.Clamp(Math.round(panelHeight * 0.18), 58, 88);
-    const toggleWidth = Phaser.Math.Clamp(Math.round(panelWidth * 0.27), 118, 180);
-    const toggleHeight = Phaser.Math.Clamp(Math.round(panelHeight * 0.1), 36, 52);
-    const labelX = -panelWidth / 2 + Phaser.Math.Clamp(Math.round(panelWidth * 0.08), 22, 36);
-    const toggleX = panelWidth / 2 - Phaser.Math.Clamp(Math.round(panelWidth * 0.08), 22, 36) - toggleWidth / 2;
+    const rowAreaTop = -panelHeight / 2 + Phaser.Math.Clamp(
+      Math.round(panelHeight * 0.34),
+      ui(isPhone ? 92 : 106),
+      ui(178),
+    );
+    const rowGap = Phaser.Math.Clamp(
+      Math.round(panelHeight * 0.18),
+      ui(isPhone ? 46 : 58),
+      ui(88),
+    );
+    const toggleWidth = Phaser.Math.Clamp(
+      Math.round(panelWidth * 0.27),
+      ui(isPhone ? 96 : 118),
+      ui(180),
+    );
+    const toggleHeight = Phaser.Math.Clamp(
+      Math.round(panelHeight * 0.1),
+      ui(isPhone ? 32 : 36),
+      ui(52),
+    );
+    const sidePadding = Phaser.Math.Clamp(
+      Math.round(panelWidth * 0.08),
+      ui(isPhone ? 14 : 22),
+      ui(36),
+    );
+    const labelX = -panelWidth / 2 + sidePadding;
+    const toggleX = panelWidth / 2 - sidePadding - toggleWidth / 2;
 
     for (let i = 0; i < this.settingsRows.length; i++) {
       const row = this.settingsRows[i];
       const rowY = rowAreaTop + i * rowGap;
-      row.label.setPosition(labelX, rowY - 10);
-      row.label.setFontSize(`${Phaser.Math.Clamp(Math.round(panelHeight * 0.052), 18, 30)}px`);
-      row.description.setPosition(labelX, rowY + 14);
-      row.description.setFontSize(`${Phaser.Math.Clamp(Math.round(panelHeight * 0.03), 12, 17)}px`);
+      row.label.setPosition(labelX, rowY - ui(10));
+      row.label.setFontSize(
+        `${Phaser.Math.Clamp(Math.round(panelHeight * 0.052), ui(isPhone ? 15 : 18), ui(30))}px`,
+      );
+      row.description.setPosition(labelX, rowY + ui(14));
+      row.description.setFontSize(
+        `${Phaser.Math.Clamp(Math.round(panelHeight * 0.03), ui(isPhone ? 10 : 12), ui(17))}px`,
+      );
 
-      row.toggleBg.setPosition(toggleX, rowY + 2);
+      row.toggleBg.setPosition(toggleX, rowY + ui(2));
       row.toggleBg.setSize(toggleWidth, toggleHeight);
       row.toggleBg.setDisplaySize(toggleWidth, toggleHeight);
-      row.toggleText.setPosition(toggleX, rowY + 2);
-      row.toggleText.setFontSize(`${Phaser.Math.Clamp(Math.round(toggleHeight * 0.34), 13, 20)}px`);
+      row.toggleText.setPosition(toggleX, rowY + ui(2));
+      row.toggleText.setFontSize(
+        `${Phaser.Math.Clamp(Math.round(toggleHeight * 0.34), ui(13), ui(20))}px`,
+      );
     }
   }
 }
