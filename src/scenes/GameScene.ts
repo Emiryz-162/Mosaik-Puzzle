@@ -14,6 +14,7 @@ import {
 import { GameState } from '../types';
 import { DEFAULT_LEVEL_ID, listLevels } from '../levels/catalog';
 import type { LevelDefinition } from '../levels/types';
+import { recordLevelCompletion } from '../progress/levelProgress';
 
 type SettingKey = 'music' | 'sfx' | 'haptic';
 
@@ -72,11 +73,21 @@ export class GameScene extends Phaser.Scene {
   private stalemateUndoButton!: ActionButtonUI;
   private stalemateExitButton!: ActionButtonUI;
   private stalemateButtonOrder: ActionButtonUI[] = [];
+  private levelCompleteOpen: boolean = false;
+  private levelCompleteOverlay!: Phaser.GameObjects.Rectangle;
+  private levelCompletePanel!: Phaser.GameObjects.Container;
+  private levelCompletePanelBg!: Phaser.GameObjects.Rectangle;
+  private levelCompleteTitle!: Phaser.GameObjects.Text;
+  private levelCompleteMovesText!: Phaser.GameObjects.Text;
+  private levelCompleteBestText!: Phaser.GameObjects.Text;
+  private levelCompleteNextButton!: ActionButtonUI;
+  private levelCompleteReplayButton!: ActionButtonUI;
+  private levelCompleteMenuButton!: ActionButtonUI;
+  private levelCompleteButtonOrder: ActionButtonUI[] = [];
   private successfulMatchCount: number = 0;
   private rotationPending: boolean = false;
   private rotationInProgress: boolean = false;
   private hintInProgress: boolean = false;
-  private restartTimer?: Phaser.Time.TimerEvent;
   private rotationTelegraphTimer?: Phaser.Time.TimerEvent;
   private settingsState: Record<SettingKey, boolean> = {
     music: true,
@@ -106,6 +117,7 @@ export class GameScene extends Phaser.Scene {
     this.moveCount = 0;
     this.settingsOpen = false;
     this.stalemateOpen = false;
+    this.levelCompleteOpen = false;
     this.successfulMatchCount = 0;
     this.rotationPending = false;
     this.rotationInProgress = false;
@@ -167,14 +179,16 @@ export class GameScene extends Phaser.Scene {
     this.rotationPending = false;
     this.rotationInProgress = false;
     this.hideStalemateOverlay();
+    this.toggleSettingsMenu(false);
     this.syncUndoButtonState();
     this.syncHintButtonState();
-    this.restartTimer?.remove(false);
-    this.restartTimer = this.time.delayedCall(2000, () => this.restartWithLevel(this.activeLevel.id));
+    const completion = recordLevelCompletion(this.activeLevel.id, this.moveCount);
+    this.showLevelCompleteOverlay(completion.bestMoves);
   }
 
   private isStalemate(): boolean {
     if (this.board.isCleared()) return false;
+    if (this.levelCompleteOpen) return false;
     if (this.selectionManager.getState() !== GameState.IDLE) return false;
     if (this.hintInProgress) return false;
     if (this.rotationInProgress || this.board.isLayoutRotationInProgress()) return false;
@@ -271,8 +285,8 @@ export class GameScene extends Phaser.Scene {
     if (this.rotationInProgress) return false;
     if (this.hintInProgress) return false;
     if (this.stalemateOpen) return false;
+    if (this.levelCompleteOpen) return false;
     if (this.settingsOpen) return false;
-    if (this.restartTimer) return false;
     if (this.selectionManager.getState() !== GameState.IDLE) return false;
     if (this.board.isCleared()) return false;
     if (this.board.isLayoutRotationInProgress()) return false;
@@ -353,11 +367,65 @@ export class GameScene extends Phaser.Scene {
     this.scene.start('MainMenuScene', { levelId: this.activeLevel.id });
   }
 
+  private showLevelCompleteOverlay(bestMoves: number | null): void {
+    this.levelCompleteOpen = true;
+    this.levelCompleteMovesText.setText(`Moves: ${this.moveCount}`);
+    this.levelCompleteBestText.setText(
+      bestMoves == null
+        ? 'Best: -'
+        : bestMoves === this.moveCount
+          ? `Best: ${bestMoves} (New Best)`
+          : `Best: ${bestMoves}`,
+    );
+
+    const hasNextLevel = this.activeLevelIndex < this.availableLevels.length - 1;
+    this.setActionButtonEnabled(this.levelCompleteNextButton, hasNextLevel);
+    this.syncUndoButtonState();
+    this.syncHintButtonState();
+    this.tweens.killTweensOf([this.levelCompleteOverlay, this.levelCompletePanel]);
+
+    this.levelCompleteOverlay.setVisible(true).setAlpha(0);
+    this.levelCompletePanel.setVisible(true).setAlpha(0).setScale(0.96);
+    this.tweens.add({
+      targets: this.levelCompleteOverlay,
+      alpha: 1,
+      duration: 140,
+      ease: 'Sine.easeOut',
+    });
+    this.tweens.add({
+      targets: this.levelCompletePanel,
+      alpha: 1,
+      scaleX: 1,
+      scaleY: 1,
+      duration: 180,
+      ease: 'Back.Out',
+    });
+  }
+
+  private handleLevelCompleteNextPressed(): void {
+    if (!this.levelCompleteOpen) return;
+    const nextLevel = this.availableLevels[this.activeLevelIndex + 1];
+    if (!nextLevel) return;
+    this.restartWithLevel(nextLevel.id);
+  }
+
+  private handleLevelCompleteReplayPressed(): void {
+    if (!this.levelCompleteOpen) return;
+    this.restartWithLevel(this.activeLevel.id);
+  }
+
+  private handleLevelCompleteMenuPressed(): void {
+    if (!this.levelCompleteOpen) return;
+    this.scene.start('MainMenuScene', { levelId: this.activeLevel.id });
+  }
+
   private restartWithLevel(levelId: string): void {
     this.scene.restart({ levelId });
   }
 
   private switchLevelByDelta(delta: number): void {
+    if (this.stalemateOpen || this.levelCompleteOpen || this.settingsOpen) return;
+    if (this.rotationInProgress || this.hintInProgress) return;
     if (this.availableLevels.length <= 1) return;
     const levelCount = this.availableLevels.length;
     const targetIndex = ((this.activeLevelIndex + delta) % levelCount + levelCount) % levelCount;
@@ -368,6 +436,7 @@ export class GameScene extends Phaser.Scene {
 
   private canUseHint(): boolean {
     if (this.stalemateOpen) return false;
+    if (this.levelCompleteOpen) return false;
     if (this.rotationInProgress) return false;
     if (this.hintInProgress) return false;
     if (this.selectionManager.getState() !== GameState.IDLE) return false;
@@ -410,6 +479,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private handleUndoPressed(): void {
+    if (this.levelCompleteOpen) return;
     if (!this.selectionManager.canUndo()) {
       this.syncUndoButtonState();
       return;
@@ -420,8 +490,6 @@ export class GameScene extends Phaser.Scene {
   }
 
   private handleUndoApplied(): void {
-    this.restartTimer?.remove(false);
-    this.restartTimer = undefined;
     this.moveCount += UNDO_MOVE_PENALTY;
     this.updateMoveText();
     this.syncUndoButtonState();
@@ -432,6 +500,7 @@ export class GameScene extends Phaser.Scene {
   private syncUndoButtonState(): void {
     const canUndo =
       !this.stalemateOpen &&
+      !this.levelCompleteOpen &&
       !this.hintInProgress &&
       !this.rotationInProgress &&
       (this.selectionManager?.canUndo() ?? false);
@@ -454,7 +523,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private syncHintButtonState(): void {
-    const canHint = !this.stalemateOpen && this.canUseHint();
+    const canHint = !this.stalemateOpen && !this.levelCompleteOpen && this.canUseHint();
     if (canHint) {
       this.hintButtonBg.setFillStyle(0x2a5f3a, 0.95);
       this.hintButtonBg.setStrokeStyle(2, 0x102615, 1);
@@ -489,10 +558,11 @@ export class GameScene extends Phaser.Scene {
       this.rotationCompassNeedle,
       this.stalemateOverlay,
       this.stalematePanel,
+      this.levelCompleteOverlay,
+      this.levelCompletePanel,
     ]);
-    this.restartTimer?.remove(false);
-    this.restartTimer = undefined;
     this.stalemateOpen = false;
+    this.levelCompleteOpen = false;
     this.rotationPending = false;
     this.rotationInProgress = false;
     this.hintInProgress = false;
@@ -674,6 +744,75 @@ export class GameScene extends Phaser.Scene {
       this.stalemateUndoButton.text,
       this.stalemateExitButton.bg,
       this.stalemateExitButton.text,
+    ]);
+
+    this.levelCompleteOverlay = this.add.rectangle(0, 0, 10, 10, 0x000000, 0.64)
+      .setDepth(540)
+      .setVisible(false)
+      .setAlpha(0)
+      .setInteractive({ useHandCursor: true });
+    this.levelCompletePanel = this.add.container(0, 0).setDepth(550).setVisible(false).setAlpha(0);
+    this.levelCompletePanelBg = this.add.rectangle(0, 0, 390, 360, 0x1d2640, 0.98)
+      .setStrokeStyle(2, 0x0d1328, 1)
+      .setInteractive();
+    this.levelCompleteTitle = this.add.text(0, 0, 'Level Complete', {
+      fontFamily: 'monospace',
+      fontSize: '31px',
+      fontStyle: 'bold',
+      color: '#ffffff',
+    }).setOrigin(0.5);
+    this.levelCompleteMovesText = this.add.text(0, 0, 'Moves: 0', {
+      fontFamily: 'monospace',
+      fontSize: '22px',
+      color: '#e6eeff',
+    }).setOrigin(0.5);
+    this.levelCompleteBestText = this.add.text(0, 0, 'Best: -', {
+      fontFamily: 'monospace',
+      fontSize: '18px',
+      color: '#c6d8ff',
+    }).setOrigin(0.5);
+
+    this.levelCompleteNextButton = this.createActionButton(
+      'Next Level',
+      () => this.handleLevelCompleteNextPressed(),
+      0x2f4c86,
+      0x0f1f44,
+      0x2c3448,
+      0x141a28,
+    );
+    this.levelCompleteReplayButton = this.createActionButton(
+      'Replay',
+      () => this.handleLevelCompleteReplayPressed(),
+      0x364f84,
+      0x111f3e,
+      0x2c3448,
+      0x141a28,
+    );
+    this.levelCompleteMenuButton = this.createActionButton(
+      'Main Menu',
+      () => this.handleLevelCompleteMenuPressed(),
+      0x6d4f2a,
+      0x3a210d,
+      0x2c3448,
+      0x141a28,
+    );
+    this.levelCompleteButtonOrder = [
+      this.levelCompleteNextButton,
+      this.levelCompleteReplayButton,
+      this.levelCompleteMenuButton,
+    ];
+
+    this.levelCompletePanel.add([
+      this.levelCompletePanelBg,
+      this.levelCompleteTitle,
+      this.levelCompleteMovesText,
+      this.levelCompleteBestText,
+      this.levelCompleteNextButton.bg,
+      this.levelCompleteNextButton.text,
+      this.levelCompleteReplayButton.bg,
+      this.levelCompleteReplayButton.text,
+      this.levelCompleteMenuButton.bg,
+      this.levelCompleteMenuButton.text,
     ]);
 
     this.settingsRows = [
@@ -934,6 +1073,9 @@ export class GameScene extends Phaser.Scene {
     this.stalemateOverlay.setPosition(width / 2, height / 2);
     this.stalemateOverlay.setSize(width, height);
     this.stalemateOverlay.setDisplaySize(width, height);
+    this.levelCompleteOverlay.setPosition(width / 2, height / 2);
+    this.levelCompleteOverlay.setSize(width, height);
+    this.levelCompleteOverlay.setDisplaySize(width, height);
 
     const panelWidth = Phaser.Math.Clamp(Math.round(width * 0.84), 320, 520);
     const panelHeight = Phaser.Math.Clamp(Math.round(height * 0.62), 280, 440);
@@ -997,6 +1139,33 @@ export class GameScene extends Phaser.Scene {
       button.bg.setDisplaySize(actionButtonWidth, actionButtonHeight);
       button.text.setPosition(0, y);
       button.text.setFontSize(`${Phaser.Math.Clamp(Math.round(actionButtonHeight * 0.42), 15, 22)}px`);
+    }
+
+    const winPanelWidth = Phaser.Math.Clamp(Math.round(width * 0.74), 300, 460);
+    const winPanelHeight = Phaser.Math.Clamp(Math.round(height * 0.56), 280, 420);
+    this.levelCompletePanel.setPosition(width / 2, height / 2);
+    this.levelCompletePanelBg.setSize(winPanelWidth, winPanelHeight);
+    this.levelCompletePanelBg.setDisplaySize(winPanelWidth, winPanelHeight);
+
+    this.levelCompleteTitle.setPosition(0, -winPanelHeight / 2 + Math.round(winPanelHeight * 0.16));
+    this.levelCompleteTitle.setFontSize(`${Phaser.Math.Clamp(Math.round(winPanelHeight * 0.1), 24, 38)}px`);
+    this.levelCompleteMovesText.setPosition(0, -winPanelHeight / 2 + Math.round(winPanelHeight * 0.34));
+    this.levelCompleteMovesText.setFontSize(`${Phaser.Math.Clamp(Math.round(winPanelHeight * 0.08), 18, 30)}px`);
+    this.levelCompleteBestText.setPosition(0, -winPanelHeight / 2 + Math.round(winPanelHeight * 0.45));
+    this.levelCompleteBestText.setFontSize(`${Phaser.Math.Clamp(Math.round(winPanelHeight * 0.065), 15, 24)}px`);
+
+    const winButtonWidth = Phaser.Math.Clamp(Math.round(winPanelWidth * 0.62), 170, 250);
+    const winButtonHeight = Phaser.Math.Clamp(Math.round(winPanelHeight * 0.16), 40, 58);
+    const winButtonStartY = -winPanelHeight * 0.02 + winButtonHeight;
+    const winButtonGapY = winButtonHeight + Phaser.Math.Clamp(Math.round(winPanelHeight * 0.04), 10, 18);
+    for (let i = 0; i < this.levelCompleteButtonOrder.length; i++) {
+      const button = this.levelCompleteButtonOrder[i];
+      const y = winButtonStartY + i * winButtonGapY;
+      button.bg.setPosition(0, y);
+      button.bg.setSize(winButtonWidth, winButtonHeight);
+      button.bg.setDisplaySize(winButtonWidth, winButtonHeight);
+      button.text.setPosition(0, y);
+      button.text.setFontSize(`${Phaser.Math.Clamp(Math.round(winButtonHeight * 0.42), 15, 22)}px`);
     }
   }
 
