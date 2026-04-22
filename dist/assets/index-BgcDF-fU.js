@@ -6834,9 +6834,9 @@ texCoord = mod(texCoord, 1.0) * outFrame.zw + outFrame.xy;`},disable:!!t}};p.exp
 }
 
 .mosaik-level-select-root .sections-close-btn {
-  min-width: 92px;
-  min-height: 40px;
-  border-radius: 10px;
+  min-width: 102px;
+  min-height: 46px;
+  border-radius: 6px;
   border: 2px solid rgba(216, 180, 118, 0.62);
   background: linear-gradient(180deg, rgba(35, 56, 78, 0.95), rgba(26, 42, 58, 0.95));
   color: var(--jp-text-light, #f9f1e6);
@@ -6899,8 +6899,9 @@ texCoord = mod(texCoord, 1.0) * outFrame.zw + outFrame.xy;`},disable:!!t}};p.exp
 }
 
 .mosaik-level-select-root .sections-level-btn {
-  min-height: 64px;
-  border-radius: 10px;
+  min-height: 74px;
+  aspect-ratio: 1 / 1;
+  border-radius: 6px;
   border: 1px solid rgba(216, 180, 118, 0.54);
   background: linear-gradient(180deg, rgba(243, 231, 210, 0.96), rgba(219, 200, 172, 0.95));
   box-shadow:
@@ -6930,7 +6931,7 @@ texCoord = mod(texCoord, 1.0) * outFrame.zw + outFrame.xy;`},disable:!!t}};p.exp
 
 .mosaik-level-select-root .sections-level-number {
   font-family: var(--jp-font-display, "Yu Mincho", "Hiragino Mincho ProN", "MS Mincho", "Noto Serif JP", serif);
-  font-size: clamp(24px, 4.8vw, 34px);
+  font-size: clamp(26px, 5.2vw, 40px);
   line-height: 1;
   font-weight: 700;
   letter-spacing: 0.02em;
@@ -6969,9 +6970,9 @@ texCoord = mod(texCoord, 1.0) * outFrame.zw + outFrame.xy;`},disable:!!t}};p.exp
 }
 
 .mosaik-level-select-root .sections-action-btn {
-  min-height: 48px;
+  min-height: 56px;
   width: 100%;
-  border-radius: 10px;
+  border-radius: 6px;
   border: 2px solid transparent;
   font-size: 20px;
   font-weight: 700;
@@ -7025,9 +7026,9 @@ texCoord = mod(texCoord, 1.0) * outFrame.zw + outFrame.xy;`},disable:!!t}};p.exp
   }
 
   .mosaik-level-select-root .sections-close-btn {
-    min-width: 84px;
-    min-height: 36px;
-    font-size: 15px;
+    min-width: 92px;
+    min-height: 42px;
+    font-size: 16px;
   }
 
   .mosaik-level-select-root .sections-grid {
@@ -7035,17 +7036,17 @@ texCoord = mod(texCoord, 1.0) * outFrame.zw + outFrame.xy;`},disable:!!t}};p.exp
   }
 
   .mosaik-level-select-root .sections-level-btn {
-    min-height: 56px;
-    border-radius: 9px;
+    min-height: 68px;
+    border-radius: 6px;
   }
 
   .mosaik-level-select-root .sections-level-number {
-    font-size: clamp(21px, 7vw, 30px);
+    font-size: clamp(24px, 7.2vw, 34px);
   }
 
   .mosaik-level-select-root .sections-action-btn {
-    min-height: 44px;
-    font-size: 18px;
+    min-height: 52px;
+    font-size: 19px;
   }
 }
 
