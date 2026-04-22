@@ -26,9 +26,19 @@ type TileTemplateMetrics = {
   frameWidth: number;
 };
 
-const ICON_MAX_WIDTH_RATIO = 0.66;
-const ICON_MAX_HEIGHT_RATIO = 0.7;
+type IconContentMetrics = {
+  frameWidth: number;
+  frameHeight: number;
+  contentWidth: number;
+  contentHeight: number;
+  centerOffsetX: number;
+  centerOffsetY: number;
+};
+
+const ICON_MAX_WIDTH_RATIO = 0.58;
+const ICON_MAX_HEIGHT_RATIO = 0.62;
 const ICON_VERTICAL_OFFSET_RATIO = -0.03;
+const ICON_ALPHA_BOUNDS_THRESHOLD = 12;
 
 const BOTTOM_THICKNESS_RATIO = 0.11;
 const RIGHT_THICKNESS_RATIO = 0.08;
@@ -63,6 +73,8 @@ const LAYER_SHADOW_BLUR_STRENGTH = 0.5;
 const LAYER_SHADOW_BLUR_STEPS = 4;
 
 export class Tile implements ITileData {
+  private static iconContentMetricsCache = new Map<string, IconContentMetrics>();
+
   id: number;
   type: string;
   layer: number;
@@ -82,6 +94,8 @@ export class Tile implements ITileData {
   private currentBottomThickness: number = MIN_THICKNESS;
   private currentRightThickness: number = MIN_THICKNESS;
   private currentFrameWidth: number = 1;
+  private currentIconOffsetX: number = 0;
+  private currentIconOffsetY: number = 0;
 
   private showBottomExtrusion: boolean = true;
   private showRightExtrusion: boolean = true;
@@ -213,10 +227,6 @@ export class Tile implements ITileData {
     this.faceBase.setSize(this.currentFaceWidth, this.currentFaceHeight);
     this.faceBase.setDisplaySize(this.currentFaceWidth, this.currentFaceHeight);
 
-    this.sprite.setPosition(
-      this.currentTopX,
-      this.currentTopY + this.currentFaceHeight * ICON_VERTICAL_OFFSET_RATIO,
-    );
     this.fitIconToFace();
 
     this.coveredOverlay.setPosition(this.currentTopX, this.currentTopY);
@@ -603,14 +613,139 @@ export class Tile implements ITileData {
 
   private fitIconToFace(): void {
     const frame = this.sprite.frame;
-    const sourceWidth = frame.realWidth || frame.width || this.currentFaceWidth;
-    const sourceHeight = frame.realHeight || frame.height || this.currentFaceHeight;
+    const sourceWidth = Math.max(1, Math.round(frame.width || frame.realWidth || this.currentFaceWidth));
+    const sourceHeight = Math.max(1, Math.round(frame.height || frame.realHeight || this.currentFaceHeight));
+    const metrics = this.resolveIconContentMetrics(frame, sourceWidth, sourceHeight);
     const maxIconWidth = this.currentFaceWidth * ICON_MAX_WIDTH_RATIO;
     const maxIconHeight = this.currentFaceHeight * ICON_MAX_HEIGHT_RATIO;
-    const scale = Math.min(maxIconWidth / sourceWidth, maxIconHeight / sourceHeight);
+    const scale = Math.min(maxIconWidth / metrics.contentWidth, maxIconHeight / metrics.contentHeight);
     const displayWidth = Math.max(8, Math.round(sourceWidth * scale));
     const displayHeight = Math.max(8, Math.round(sourceHeight * scale));
     this.sprite.setDisplaySize(displayWidth, displayHeight);
+
+    const scaleX = displayWidth / metrics.frameWidth;
+    const scaleY = displayHeight / metrics.frameHeight;
+    this.currentIconOffsetX = metrics.centerOffsetX * scaleX;
+    this.currentIconOffsetY = metrics.centerOffsetY * scaleY;
+    this.sprite.setPosition(
+      this.currentTopX + this.currentIconOffsetX,
+      this.currentTopY + this.currentFaceHeight * ICON_VERTICAL_OFFSET_RATIO + this.currentIconOffsetY,
+    );
+  }
+
+  private resolveIconContentMetrics(
+    frame: Phaser.Textures.Frame,
+    frameWidth: number,
+    frameHeight: number,
+  ): IconContentMetrics {
+    const texture = this.scene.textures.get(this.type);
+    if (!texture) {
+      return {
+        frameWidth,
+        frameHeight,
+        contentWidth: frameWidth,
+        contentHeight: frameHeight,
+        centerOffsetX: 0,
+        centerOffsetY: 0,
+      };
+    }
+
+    const sourceImage = texture.getSourceImage() as
+      | HTMLImageElement
+      | HTMLCanvasElement
+      | ImageBitmap
+      | undefined;
+    const sourceId =
+      (sourceImage as { currentSrc?: string; src?: string } | undefined)?.currentSrc ??
+      (sourceImage as { src?: string } | undefined)?.src ??
+      `${frameWidth}x${frameHeight}`;
+    const cacheKey = `${texture.key}|${frame.name}|${sourceId}|${frameWidth}x${frameHeight}`;
+    const cached = Tile.iconContentMetricsCache.get(cacheKey);
+    if (cached) return cached;
+
+    const fallback: IconContentMetrics = {
+      frameWidth,
+      frameHeight,
+      contentWidth: frameWidth,
+      contentHeight: frameHeight,
+      centerOffsetX: 0,
+      centerOffsetY: 0,
+    };
+
+    if (!sourceImage || typeof document === 'undefined') {
+      Tile.iconContentMetricsCache.set(cacheKey, fallback);
+      return fallback;
+    }
+
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = frameWidth;
+      canvas.height = frameHeight;
+      const context = canvas.getContext('2d', { willReadFrequently: true });
+      if (!context) {
+        Tile.iconContentMetricsCache.set(cacheKey, fallback);
+        return fallback;
+      }
+
+      const cutX = Math.max(0, Math.floor((frame as unknown as { cutX?: number }).cutX ?? 0));
+      const cutY = Math.max(0, Math.floor((frame as unknown as { cutY?: number }).cutY ?? 0));
+      context.clearRect(0, 0, frameWidth, frameHeight);
+      context.drawImage(
+        sourceImage,
+        cutX,
+        cutY,
+        frameWidth,
+        frameHeight,
+        0,
+        0,
+        frameWidth,
+        frameHeight,
+      );
+
+      const imageData = context.getImageData(0, 0, frameWidth, frameHeight).data;
+      let minX = frameWidth;
+      let minY = frameHeight;
+      let maxX = -1;
+      let maxY = -1;
+
+      for (let y = 0; y < frameHeight; y++) {
+        for (let x = 0; x < frameWidth; x++) {
+          const alpha = imageData[(y * frameWidth + x) * 4 + 3];
+          if (alpha <= ICON_ALPHA_BOUNDS_THRESHOLD) continue;
+
+          if (x < minX) minX = x;
+          if (y < minY) minY = y;
+          if (x > maxX) maxX = x;
+          if (y > maxY) maxY = y;
+        }
+      }
+
+      if (maxX < minX || maxY < minY) {
+        Tile.iconContentMetricsCache.set(cacheKey, fallback);
+        return fallback;
+      }
+
+      const contentWidth = Math.max(1, maxX - minX + 1);
+      const contentHeight = Math.max(1, maxY - minY + 1);
+      const contentCenterX = (minX + maxX + 1) / 2;
+      const contentCenterY = (minY + maxY + 1) / 2;
+      const frameCenterX = frameWidth / 2;
+      const frameCenterY = frameHeight / 2;
+
+      const metrics: IconContentMetrics = {
+        frameWidth,
+        frameHeight,
+        contentWidth,
+        contentHeight,
+        centerOffsetX: frameCenterX - contentCenterX,
+        centerOffsetY: frameCenterY - contentCenterY,
+      };
+      Tile.iconContentMetricsCache.set(cacheKey, metrics);
+      return metrics;
+    } catch {
+      Tile.iconContentMetricsCache.set(cacheKey, fallback);
+      return fallback;
+    }
   }
 
   private updateVisualState(): void {

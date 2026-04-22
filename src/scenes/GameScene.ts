@@ -2,7 +2,7 @@ import * as Phaser from 'phaser';
 import { Board } from '../game/Board';
 import { SelectionManager } from '../game/SelectionManager';
 import {
-  TILE_THEME_FOLDER,
+  TILE_THEME_SEQUENCE,
   TILE_TYPES,
   UNDO_MOVE_PENALTY,
   HINT_MOVE_PENALTY,
@@ -44,10 +44,6 @@ export class GameScene extends Phaser.Scene {
   private moveCount: number = 0;
   private moveText!: Phaser.GameObjects.Text;
   private levelText!: Phaser.GameObjects.Text;
-  private levelPrevBg!: Phaser.GameObjects.Rectangle;
-  private levelPrevText!: Phaser.GameObjects.Text;
-  private levelNextBg!: Phaser.GameObjects.Rectangle;
-  private levelNextText!: Phaser.GameObjects.Text;
   private rotationCompass!: Phaser.GameObjects.Container;
   private rotationCompassNeedle!: Phaser.GameObjects.Rectangle;
   private hintButtonBg!: Phaser.GameObjects.Rectangle;
@@ -89,6 +85,7 @@ export class GameScene extends Phaser.Scene {
   private rotationInProgress: boolean = false;
   private hintInProgress: boolean = false;
   private rotationTelegraphTimer?: Phaser.Time.TimerEvent;
+  private preloadLevelId: string = DEFAULT_LEVEL_ID;
   private settingsState: Record<SettingKey, boolean> = {
     music: true,
     sfx: true,
@@ -99,11 +96,23 @@ export class GameScene extends Phaser.Scene {
     super({ key: 'GameScene' });
   }
 
+  init(data?: GameSceneStartData): void {
+    this.preloadLevelId = data?.levelId ?? DEFAULT_LEVEL_ID;
+  }
+
   preload(): void {
+    const levels = listLevels();
+    const preloadLevelIndex = levels.findIndex(level => level.id === this.preloadLevelId);
+    const normalizedLevelIndex = preloadLevelIndex >= 0 ? preloadLevelIndex : 0;
+    const theme = TILE_THEME_SEQUENCE[normalizedLevelIndex % TILE_THEME_SEQUENCE.length];
+
     for (const type of TILE_TYPES) {
-      if (!this.textures.exists(type)) {
-        this.load.image(type, `/assets/tiles/${TILE_THEME_FOLDER}/${type}.png`);
+      const typeSuffix = type.split('_').pop() ?? '01';
+      const themeTextureName = `${theme.tilePrefix}_${typeSuffix}`;
+      if (this.textures.exists(type)) {
+        this.textures.remove(type);
       }
+      this.load.image(type, `/assets/tiles/${theme.folder}/${themeTextureName}.png`);
     }
 
     if (!this.textures.exists('game_background')) {
@@ -142,7 +151,6 @@ export class GameScene extends Phaser.Scene {
     this.createUiLayer();
     this.updateMoveText();
     this.updateLevelText();
-    this.syncLevelSwitchControls();
     this.refreshSettingsRows();
 
     this.layout(width, height);
@@ -423,17 +431,6 @@ export class GameScene extends Phaser.Scene {
     this.scene.restart({ levelId });
   }
 
-  private switchLevelByDelta(delta: number): void {
-    if (this.stalemateOpen || this.levelCompleteOpen || this.settingsOpen) return;
-    if (this.rotationInProgress || this.hintInProgress) return;
-    if (this.availableLevels.length <= 1) return;
-    const levelCount = this.availableLevels.length;
-    const targetIndex = ((this.activeLevelIndex + delta) % levelCount + levelCount) % levelCount;
-    const targetLevel = this.availableLevels[targetIndex];
-    if (!targetLevel) return;
-    this.restartWithLevel(targetLevel.id);
-  }
-
   private canUseHint(): boolean {
     if (this.stalemateOpen) return false;
     if (this.levelCompleteOpen) return false;
@@ -586,30 +583,6 @@ export class GameScene extends Phaser.Scene {
       stroke: '#0d1328',
       strokeThickness: 3,
     }).setOrigin(0.5, 0).setDepth(300);
-
-    this.levelPrevBg = this.add.rectangle(0, 0, 34, 28, 0x2a3658, 0.95)
-      .setDepth(301)
-      .setStrokeStyle(2, 0x0d1328, 1)
-      .setInteractive({ useHandCursor: true });
-    this.levelPrevText = this.add.text(0, 0, '<', {
-      fontFamily: 'monospace',
-      fontSize: '20px',
-      color: '#ffffff',
-    }).setOrigin(0.5).setDepth(302).setInteractive({ useHandCursor: true });
-    this.levelNextBg = this.add.rectangle(0, 0, 34, 28, 0x2a3658, 0.95)
-      .setDepth(301)
-      .setStrokeStyle(2, 0x0d1328, 1)
-      .setInteractive({ useHandCursor: true });
-    this.levelNextText = this.add.text(0, 0, '>', {
-      fontFamily: 'monospace',
-      fontSize: '20px',
-      color: '#ffffff',
-    }).setOrigin(0.5).setDepth(302).setInteractive({ useHandCursor: true });
-
-    this.levelPrevBg.on('pointerdown', () => this.switchLevelByDelta(-1));
-    this.levelPrevText.on('pointerdown', () => this.switchLevelByDelta(-1));
-    this.levelNextBg.on('pointerdown', () => this.switchLevelByDelta(1));
-    this.levelNextText.on('pointerdown', () => this.switchLevelByDelta(1));
 
     const compassOuter = this.add.circle(0, 0, 15, 0x1a2b4e, 0.92)
       .setStrokeStyle(2, 0xe7efff, 0.9);
@@ -980,32 +953,6 @@ export class GameScene extends Phaser.Scene {
     this.levelText.setText(`${this.activeLevel.name} [${difficultyLabel}]`);
   }
 
-  private syncLevelSwitchControls(): void {
-    const canSwitch = this.availableLevels.length > 1;
-    const setControlState = (
-      bg: Phaser.GameObjects.Rectangle,
-      text: Phaser.GameObjects.Text,
-      enabled: boolean,
-    ) => {
-      if (enabled) {
-        bg.setFillStyle(0x2a3658, 0.95);
-        bg.setAlpha(1);
-        text.setAlpha(1);
-        bg.setInteractive({ useHandCursor: true });
-        text.setInteractive({ useHandCursor: true });
-        return;
-      }
-      bg.setFillStyle(0x2a3658, 0.75);
-      bg.setAlpha(0.8);
-      text.setAlpha(0.45);
-      bg.disableInteractive();
-      text.disableInteractive();
-    };
-
-    setControlState(this.levelPrevBg, this.levelPrevText, canSwitch);
-    setControlState(this.levelNextBg, this.levelNextText, canSwitch);
-  }
-
   private layout(width: number, height: number): void {
     this.cameras.main.setViewport(0, 0, width, height);
     this.layoutBackground(width, height);
@@ -1032,21 +979,6 @@ export class GameScene extends Phaser.Scene {
     this.levelText.setPosition(width / 2, levelY);
     this.levelText.setFontSize(`${levelFont}px`);
     this.levelText.setStroke('#0d1328', Phaser.Math.Clamp(Math.round(levelFont * 0.2), 2, 5));
-
-    const levelButtonWidth = Phaser.Math.Clamp(Math.round(levelFont * 1.7), 26, 34);
-    const levelButtonHeight = Phaser.Math.Clamp(Math.round(levelFont * 1.45), 24, 30);
-    const buttonOffsetX = this.levelText.width / 2 + levelButtonWidth / 2 + 12;
-    this.levelPrevBg.setPosition(width / 2 - buttonOffsetX, levelY + levelButtonHeight / 2);
-    this.levelPrevBg.setSize(levelButtonWidth, levelButtonHeight);
-    this.levelPrevBg.setDisplaySize(levelButtonWidth, levelButtonHeight);
-    this.levelPrevText.setPosition(this.levelPrevBg.x, this.levelPrevBg.y);
-    this.levelPrevText.setFontSize(`${Phaser.Math.Clamp(Math.round(levelButtonHeight * 0.72), 16, 22)}px`);
-
-    this.levelNextBg.setPosition(width / 2 + buttonOffsetX, levelY + levelButtonHeight / 2);
-    this.levelNextBg.setSize(levelButtonWidth, levelButtonHeight);
-    this.levelNextBg.setDisplaySize(levelButtonWidth, levelButtonHeight);
-    this.levelNextText.setPosition(this.levelNextBg.x, this.levelNextBg.y);
-    this.levelNextText.setFontSize(`${Phaser.Math.Clamp(Math.round(levelButtonHeight * 0.72), 16, 22)}px`);
     this.rotationCompass.setPosition(compassX, compassY);
 
     this.undoButtonBg.setPosition(undoX, undoY);
