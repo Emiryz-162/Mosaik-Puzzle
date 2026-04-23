@@ -1340,19 +1340,33 @@ export class MainMenuScene extends Phaser.Scene {
   }
 
   private layoutAtmosphere(width: number, height: number): void {
+    const uiScale = this.getUiScale();
+    const logicalWidth = width / uiScale;
+    const logicalHeight = height / uiScale;
+    const isDesktop = logicalWidth >= 960 && logicalHeight >= 620;
+    const isUltraWide = logicalWidth / Math.max(1, logicalHeight) >= 1.8;
+
+    const topShadeRatio = isDesktop ? 0.34 : 0.44;
+    const bottomShadeRatio = isDesktop ? 0.36 : 0.44;
+    const topShadeAlpha = isDesktop ? 0.52 : 0.64;
+    const bottomShadeAlpha = isDesktop ? 0.74 : 0.82;
+
     this.topShade.setPosition(width / 2, 0);
-    this.topShade.setSize(width, Math.max(1, Math.round(height * 0.44)));
-    this.topShade.setDisplaySize(width, Math.max(1, Math.round(height * 0.44)));
+    this.topShade.setSize(width, Math.max(1, Math.round(height * topShadeRatio)));
+    this.topShade.setDisplaySize(width, Math.max(1, Math.round(height * topShadeRatio)));
+    this.topShade.setFillStyle(this.theme.colors.ink900, topShadeAlpha);
 
     this.bottomShade.setPosition(width / 2, height);
-    this.bottomShade.setSize(width, Math.max(1, Math.round(height * 0.44)));
-    this.bottomShade.setDisplaySize(width, Math.max(1, Math.round(height * 0.44)));
+    this.bottomShade.setSize(width, Math.max(1, Math.round(height * bottomShadeRatio)));
+    this.bottomShade.setDisplaySize(width, Math.max(1, Math.round(height * bottomShadeRatio)));
+    this.bottomShade.setFillStyle(this.theme.colors.ink900, bottomShadeAlpha);
 
-    this.centerGlow.setPosition(width * 0.5, height * 0.72);
+    this.centerGlow.setPosition(width * 0.5, height * (isDesktop ? 0.76 : 0.72));
     this.centerGlow.setSize(
-      Math.max(220, Math.round(width * 0.45)),
-      Math.max(180, Math.round(height * 0.24)),
+      Math.max(220, Math.round(width * (isUltraWide ? 0.34 : isDesktop ? 0.38 : 0.45))),
+      Math.max(180, Math.round(height * (isDesktop ? 0.21 : 0.24))),
     );
+    this.centerGlow.setFillStyle(this.theme.colors.gold, isDesktop ? 0.14 : 0.17);
   }
 
   private layoutLogo(width: number, height: number): void {
@@ -1361,17 +1375,18 @@ export class MainMenuScene extends Phaser.Scene {
     const logicalWidth = width / uiScale;
     const logicalHeight = height / uiScale;
     const shortEdge = Math.min(logicalWidth, logicalHeight);
+    const isDesktop = logicalWidth >= 960 && logicalHeight >= 620;
     const isMobile = logicalWidth < 560;
     const isShortViewport = logicalHeight < 560;
 
     const logoY = Math.round(
-      height * (isShortViewport ? 0.15 : isMobile ? 0.19 : 0.17),
+      height * (isDesktop ? 0.145 : isShortViewport ? 0.15 : isMobile ? 0.19 : 0.17),
     );
     const ringRadius = ui(
       Phaser.Math.Clamp(
-        Math.round(shortEdge * (isMobile ? 0.12 : 0.11)),
-        isShortViewport ? 42 : 56,
-        128,
+        Math.round(shortEdge * (isDesktop ? 0.1 : isMobile ? 0.12 : 0.11)),
+        isDesktop ? 62 : isShortViewport ? 42 : 56,
+        isDesktop ? 146 : 128,
       ),
     );
 
@@ -1392,9 +1407,9 @@ export class MainMenuScene extends Phaser.Scene {
 
     const titleSize = ui(
       Phaser.Math.Clamp(
-        Math.round(shortEdge * (isMobile ? 0.12 : 0.09)),
-        isShortViewport ? 34 : 48,
-        96,
+        Math.round(shortEdge * (isDesktop ? 0.082 : isMobile ? 0.12 : 0.09)),
+        isDesktop ? 58 : isShortViewport ? 34 : 48,
+        isDesktop ? 112 : 96,
       ),
     );
     this.logoTitle.setFontSize(`${titleSize}px`);
@@ -1411,26 +1426,34 @@ export class MainMenuScene extends Phaser.Scene {
     const logicalHeight = height / uiScale;
 
     const isNarrow = logicalWidth < 900;
+    const isDesktop = logicalWidth >= 960 && logicalHeight >= 620;
+    const isLargeDesktop = logicalWidth >= 1400;
     const isPhonePortrait = logicalWidth < 560 && logicalHeight >= logicalWidth;
     const isShortLandscape = logicalHeight < 520 && logicalWidth > logicalHeight;
 
-    const panelWidth = isShortLandscape
-      ? Phaser.Math.Clamp(Math.round(width * 0.7), ui(320), ui(760))
-      : isPhonePortrait
-        ? Phaser.Math.Clamp(Math.round(width * 0.9), ui(300), ui(700))
-        : isNarrow
-          ? Phaser.Math.Clamp(Math.round(width * 0.66), ui(360), ui(760))
-          : Phaser.Math.Clamp(Math.round(width * 0.5), ui(420), ui(760));
-    const panelHeight = isShortLandscape
-      ? Phaser.Math.Clamp(Math.round(height * 0.68), ui(250), ui(420))
-      : isPhonePortrait
-        ? Phaser.Math.Clamp(Math.round(height * 0.42), ui(300), ui(520))
-        : Phaser.Math.Clamp(Math.round(height * (isNarrow ? 0.46 : 0.4)), ui(260), ui(430));
-    const panelY = isShortLandscape
-      ? Math.round(height * 0.58)
-      : isPhonePortrait
-        ? Math.round(height * 0.66)
-        : Math.round(height * (isNarrow ? 0.61 : 0.56));
+    const panelWidth = isDesktop
+      ? Phaser.Math.Clamp(Math.round(width * (isLargeDesktop ? 0.27 : 0.32)), ui(340), ui(560))
+      : isShortLandscape
+        ? Phaser.Math.Clamp(Math.round(width * 0.7), ui(320), ui(760))
+        : isPhonePortrait
+          ? Phaser.Math.Clamp(Math.round(width * 0.9), ui(300), ui(700))
+          : isNarrow
+            ? Phaser.Math.Clamp(Math.round(width * 0.66), ui(360), ui(760))
+            : Phaser.Math.Clamp(Math.round(width * 0.5), ui(420), ui(760));
+    const panelHeight = isDesktop
+      ? Phaser.Math.Clamp(Math.round(height * (isLargeDesktop ? 0.37 : 0.4)), ui(260), ui(430))
+      : isShortLandscape
+        ? Phaser.Math.Clamp(Math.round(height * 0.68), ui(250), ui(420))
+        : isPhonePortrait
+          ? Phaser.Math.Clamp(Math.round(height * 0.42), ui(300), ui(520))
+          : Phaser.Math.Clamp(Math.round(height * (isNarrow ? 0.46 : 0.4)), ui(260), ui(430));
+    const panelY = isDesktop
+      ? Math.round(height * 0.63)
+      : isShortLandscape
+        ? Math.round(height * 0.58)
+        : isPhonePortrait
+          ? Math.round(height * 0.66)
+          : Math.round(height * (isNarrow ? 0.61 : 0.56));
 
     this.actionPanel.setPosition(width / 2, panelY);
     this.actionPanelBg.setSize(panelWidth, panelHeight);
