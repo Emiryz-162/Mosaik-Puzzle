@@ -144,6 +144,7 @@ export class Tile implements ITileData {
   private wrongShakeTween?: Phaser.Tweens.Tween;
   private wrongFlashTween?: Phaser.Tweens.Tween;
   private matchConfirmTween?: Phaser.Tweens.Tween;
+  private layerShadowFadeTween?: Phaser.Tweens.Tween;
   private whitePlateTween?: Phaser.Tweens.Tween;
   private spriteFadeTween?: Phaser.Tweens.Tween;
   private hintPulseTween?: Phaser.Tweens.Tween;
@@ -310,6 +311,8 @@ export class Tile implements ITileData {
     this.wrongFlashTween = undefined;
     this.matchConfirmTween?.remove();
     this.matchConfirmTween = undefined;
+    this.layerShadowFadeTween?.remove();
+    this.layerShadowFadeTween = undefined;
     this.whitePlateTween?.remove();
     this.whitePlateTween = undefined;
     this.spriteFadeTween?.remove();
@@ -593,6 +596,8 @@ export class Tile implements ITileData {
     this.hintPulseTween = undefined;
     this.matchConfirmTween?.remove();
     this.matchConfirmTween = undefined;
+    this.layerShadowFadeTween?.remove();
+    this.layerShadowFadeTween = undefined;
     this.whitePlateTween?.remove();
     this.whitePlateTween = undefined;
     this.spriteFadeTween?.remove();
@@ -626,8 +631,20 @@ export class Tile implements ITileData {
     const spinAngle = spinSign * Phaser.Math.Between(MATCH_FALL_ROTATE_MIN, MATCH_FALL_ROTATE_MAX);
     const deltaX = targetX - this.currentTopX;
     const deltaY = targetY - this.currentTopY;
-    // Do not move dark layer shadow with collision movement; it reads as a black streak.
-    this.layerShadow.setAlpha(0);
+    // Keep shadow fixed to avoid streaking, but fade it out on valid match.
+    this.layerShadow.setVisible(true);
+    this.layerShadowFadeTween = this.scene.tweens.add({
+      targets: this.layerShadow,
+      alpha: 0,
+      duration: Math.max(100, Math.round(collideDuration * 0.9)),
+      ease: 'Sine.easeOut',
+      onComplete: () => {
+        this.layerShadowFadeTween = undefined;
+        if (this.layerShadow.active) {
+          this.layerShadow.setAlpha(0);
+        }
+      },
+    });
 
     const transformTargets = [
       this.tileShell,
@@ -712,6 +729,8 @@ export class Tile implements ITileData {
     this.hintPulseTween = undefined;
     this.matchConfirmTween?.remove();
     this.matchConfirmTween = undefined;
+    this.layerShadowFadeTween?.remove();
+    this.layerShadowFadeTween = undefined;
     this.whitePlateTween?.remove();
     this.whitePlateTween = undefined;
     this.spriteFadeTween?.remove();
@@ -759,6 +778,8 @@ export class Tile implements ITileData {
     this.wrongFlashTween = undefined;
     this.matchConfirmTween?.remove();
     this.matchConfirmTween = undefined;
+    this.layerShadowFadeTween?.remove();
+    this.layerShadowFadeTween = undefined;
     this.whitePlateTween?.remove();
     this.whitePlateTween = undefined;
     this.spriteFadeTween?.remove();
@@ -981,10 +1002,12 @@ export class Tile implements ITileData {
   }
 
   private drawLayerShadow(): void {
+    if (this.isRemoving) return;
+
     this.layerShadow.clear();
 
     // Bottom layer has no tiles underneath; keep it shadow-free.
-    if (this.layer >= this.totalLayers - 1) {
+    if (this.isRemoved || this.layer >= this.totalLayers - 1) {
       this.layerShadow.setAlpha(0);
       return;
     }
