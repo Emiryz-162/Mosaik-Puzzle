@@ -1,6 +1,7 @@
 import * as Phaser from 'phaser';
 import { Board } from '../game/Board';
 import { SelectionManager } from '../game/SelectionManager';
+import { Tile } from '../game/Tile';
 import {
   TILE_THEME_SEQUENCE,
   TILE_TYPES,
@@ -121,6 +122,9 @@ const AMBIENCE_ASSETS: Record<ThemeFolder, { key: string; path: string; volume: 
   },
 } as const;
 
+const GAMEPLAY_PULSE_DEPTH = 460;
+const GAMEPLAY_VFX_DEPTH = 470;
+
 const readCssVar = (name: string, fallback: string): string => {
   if (typeof window === 'undefined') return fallback;
   const value = window.getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -189,6 +193,7 @@ export class GameScene extends Phaser.Scene {
   private activeLevel!: LevelDefinition;
   private activeLevelIndex: number = 0;
   private background!: Phaser.GameObjects.Image;
+  private gameplayPulseOverlay!: Phaser.GameObjects.Rectangle;
   private hudStatsShadow!: Phaser.GameObjects.Rectangle;
   private hudStatsBg!: Phaser.GameObjects.Rectangle;
   private hudStatsBorder!: Phaser.GameObjects.Rectangle;
@@ -487,9 +492,25 @@ export class GameScene extends Phaser.Scene {
     this.triggerHaptic('medium');
   }
 
-  private handlePairImpact(): void {
+  private handlePairImpact(firstTileId?: number, secondTileId?: number): void {
     this.playSfx(SFX_ASSETS.pairCollisionImpact);
     this.triggerHaptic('heavy');
+    const firstTile =
+      typeof firstTileId === 'number'
+        ? this.board.getTileById(firstTileId)
+        : undefined;
+    const secondTile =
+      typeof secondTileId === 'number'
+        ? this.board.getTileById(secondTileId)
+        : undefined;
+
+    if (firstTile && secondTile) {
+      const impactX = (firstTile.worldX + secondTile.worldX) / 2;
+      const impactY = (firstTile.worldY + secondTile.worldY) / 2;
+      this.playMatchBurstVfx(impactX, impactY);
+    }
+
+    this.playSoftScreenPulse(this.theme.colors.gold, 0.13);
   }
 
   private handlePairMismatch(): void {
@@ -497,9 +518,157 @@ export class GameScene extends Phaser.Scene {
     this.triggerHaptic('error');
   }
 
-  private handleLayerUncover(): void {
+  private handleLayerUncover(revealedTileIds?: number[] | number): void {
     this.playSfx(SFX_ASSETS.layerUncover);
     this.triggerHaptic('medium');
+    const ids = Array.isArray(revealedTileIds) ? revealedTileIds : [];
+    if (ids.length > 0) {
+      this.playLayerRevealPopVfx(ids);
+    }
+    this.playSoftScreenPulse(this.theme.colors.jade, 0.09);
+  }
+
+  private playMatchBurstVfx(centerX: number, centerY: number): void {
+    const ring = this.add.circle(centerX, centerY, 12, this.theme.colors.gold, 0)
+      .setStrokeStyle(2, this.theme.colors.gold, 0.94)
+      .setDepth(GAMEPLAY_VFX_DEPTH)
+      .setScale(0.74);
+    const core = this.add.circle(centerX, centerY, 7, this.theme.colors.paper, 0.9)
+      .setDepth(GAMEPLAY_VFX_DEPTH + 1)
+      .setScale(0.94);
+
+    this.tweens.add({
+      targets: ring,
+      scaleX: 2.2,
+      scaleY: 2.2,
+      alpha: 0,
+      duration: 240,
+      ease: 'Cubic.easeOut',
+      onComplete: () => {
+        ring.destroy();
+      },
+    });
+    this.tweens.add({
+      targets: core,
+      scaleX: 0.36,
+      scaleY: 0.36,
+      alpha: 0,
+      duration: 180,
+      ease: 'Sine.easeOut',
+      onComplete: () => {
+        core.destroy();
+      },
+    });
+
+    const sparkCount = this.settingsState.cinematicMotion ? 8 : 5;
+    for (let i = 0; i < sparkCount; i++) {
+      const angle = Phaser.Math.DegToRad(i * (360 / sparkCount) + Phaser.Math.Between(-9, 9));
+      const spark = this.add.rectangle(centerX, centerY, 3, 12, this.theme.colors.gold, 0.96)
+        .setDepth(GAMEPLAY_VFX_DEPTH + 2)
+        .setOrigin(0.5)
+        .setRotation(angle)
+        .setScale(1, 1);
+
+      const travelDistance = Phaser.Math.Between(18, 40);
+      const targetX = centerX + Math.cos(angle) * travelDistance;
+      const targetY = centerY + Math.sin(angle) * travelDistance;
+
+      this.tweens.add({
+        targets: spark,
+        x: targetX,
+        y: targetY,
+        alpha: 0,
+        scaleX: Phaser.Math.FloatBetween(0.45, 0.72),
+        scaleY: Phaser.Math.FloatBetween(0.24, 0.38),
+        duration: Phaser.Math.Between(150, 230),
+        ease: 'Cubic.easeOut',
+        onComplete: () => {
+          spark.destroy();
+        },
+      });
+    }
+  }
+
+  private playLayerRevealPopVfx(revealedTileIds: number[]): void {
+    const revealTiles: Tile[] = [];
+    const maxTileCount = this.settingsState.cinematicMotion ? 8 : 5;
+    for (const tileId of revealedTileIds) {
+      const tile = this.board.getTileById(tileId);
+      if (!tile || tile.isRemoved) continue;
+      revealTiles.push(tile);
+      if (revealTiles.length >= maxTileCount) break;
+    }
+
+    if (revealTiles.length === 0) return;
+
+    for (const tile of revealTiles) {
+      const pop = this.add.rectangle(
+        tile.worldX,
+        tile.worldY,
+        Math.max(16, Math.round(tile.width * 0.76)),
+        Math.max(16, Math.round(tile.height * 0.76)),
+        this.theme.colors.gold,
+        0,
+      )
+        .setDepth(GAMEPLAY_VFX_DEPTH)
+        .setScale(0.9);
+
+      this.tweens.add({
+        targets: pop,
+        scaleX: 1.08,
+        scaleY: 1.08,
+        alpha: 0.24,
+        yoyo: true,
+        duration: 120,
+        ease: 'Sine.easeInOut',
+        onComplete: () => {
+          pop.destroy();
+        },
+      });
+    }
+
+    let sumX = 0;
+    let sumY = 0;
+    for (const tile of revealTiles) {
+      sumX += tile.worldX;
+      sumY += tile.worldY;
+    }
+    const centerX = sumX / revealTiles.length;
+    const centerY = sumY / revealTiles.length;
+    const crest = this.add.circle(centerX, centerY, 12, this.theme.colors.jade, 0.22)
+      .setDepth(GAMEPLAY_VFX_DEPTH + 1)
+      .setScale(0.84);
+    this.tweens.add({
+      targets: crest,
+      scaleX: 2.1,
+      scaleY: 2.1,
+      alpha: 0,
+      duration: 240,
+      ease: 'Cubic.easeOut',
+      onComplete: () => {
+        crest.destroy();
+      },
+    });
+  }
+
+  private playSoftScreenPulse(color: number, strength: number): void {
+    const pulseAlpha = Phaser.Math.Clamp(strength, 0.05, 0.2);
+    this.tweens.killTweensOf(this.gameplayPulseOverlay);
+    this.gameplayPulseOverlay
+      .setFillStyle(color, 1)
+      .setVisible(true)
+      .setAlpha(0);
+
+    this.tweens.add({
+      targets: this.gameplayPulseOverlay,
+      alpha: pulseAlpha,
+      duration: this.settingsState.cinematicMotion ? 86 : 72,
+      yoyo: true,
+      ease: 'Sine.easeInOut',
+      onComplete: () => {
+        this.gameplayPulseOverlay.setAlpha(0).setVisible(false);
+      },
+    });
   }
 
   private handleBoardCleared(): void {
@@ -861,6 +1030,7 @@ export class GameScene extends Phaser.Scene {
     this.rotationTelegraphTimer?.remove(false);
     this.rotationTelegraphTimer = undefined;
     this.tweens.killTweensOf([
+      this.gameplayPulseOverlay,
       this.rotationCompass,
       this.rotationCompassNeedle,
       this.backButton.bg,
@@ -912,6 +1082,7 @@ export class GameScene extends Phaser.Scene {
       this.levelCompleteMenuButton.bg,
       this.levelCompleteMenuButton.text,
     ]);
+    this.gameplayPulseOverlay.setAlpha(0).setVisible(false);
     this.stalemateOpen = false;
     this.levelCompleteOpen = false;
     this.rotationPending = false;
@@ -922,6 +1093,11 @@ export class GameScene extends Phaser.Scene {
   }
 
   private createUiLayer(): void {
+    this.gameplayPulseOverlay = this.add.rectangle(0, 0, 10, 10, this.theme.colors.gold, 1)
+      .setDepth(GAMEPLAY_PULSE_DEPTH)
+      .setVisible(false)
+      .setAlpha(0);
+
     this.hudStatsShadow = this.add.rectangle(0, 0, 320, 110, this.theme.colors.ink900, 0.24)
       .setDepth(296);
     this.hudStatsBg = this.add.rectangle(0, 0, 312, 102, this.theme.colors.ink700, 0.92)
@@ -1618,6 +1794,9 @@ export class GameScene extends Phaser.Scene {
   private layout(width: number, height: number): void {
     this.cameras.main.setViewport(0, 0, width, height);
     this.layoutBackground(width, height);
+    this.gameplayPulseOverlay.setPosition(width / 2, height / 2);
+    this.gameplayPulseOverlay.setSize(width, height);
+    this.gameplayPulseOverlay.setDisplaySize(width, height);
     const zoom = Math.max(0.0001, this.scale.zoom);
     const cssWidth = width * zoom;
     const cssHeight = height * zoom;

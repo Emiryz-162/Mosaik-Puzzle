@@ -964,8 +964,7 @@ export class Tile implements ITileData {
     }
 
     if (this.isAccessible) {
-      // Playable tiles must keep their pattern readable at a glance.
-      this.setIconVisible(true, false);
+      this.setIconVisible(false, false);
       this.setCoveredOverlayVisible(false, true);
       this.setWhiteBarrierVisible(false, false);
       return;

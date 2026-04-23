@@ -73,7 +73,7 @@ export class SelectionManager {
       this.board.refreshAccessibility();
       this.recordMove('match', a, b, [a.id, b.id], revealCandidateIds);
       if (revealCandidates.length > 0) {
-        this.scene.events.emit('layer:uncover', revealCandidates.length);
+        this.scene.events.emit('layer:uncover', revealCandidateIds.slice());
       }
 
       if (this.board.isCleared()) {
