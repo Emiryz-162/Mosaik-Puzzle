@@ -1803,6 +1803,15 @@ export class MainMenuScene extends Phaser.Scene {
     const closeY = Math.round(-panelHeight / 2 + closeRadius + closeInsetY);
     this.settingsCloseButtonBg.setPosition(closeX, closeY);
     this.settingsCloseButtonBg.setRadius(closeRadius);
+    const closeHitRadius = closeRadius + Math.max(ui(8), Math.round(closeDiameter * 0.2));
+    if (this.settingsCloseButtonBg.input) {
+      this.settingsCloseButtonBg.input.hitArea = new Phaser.Geom.Circle(
+        this.settingsCloseButtonBg.displayOriginX,
+        this.settingsCloseButtonBg.displayOriginY,
+        closeHitRadius,
+      );
+      this.settingsCloseButtonBg.input.hitAreaCallback = Phaser.Geom.Circle.Contains;
+    }
     this.settingsCloseButtonRing.setPosition(closeX, closeY);
     this.settingsCloseButtonRing.setRadius(closeRadius + Math.max(2, ui(3)));
     this.settingsCloseButtonIcon.setPosition(closeX, closeY);
