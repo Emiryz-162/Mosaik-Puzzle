@@ -3,11 +3,15 @@ import { GameScene } from './scenes/GameScene';
 import { LevelSelectScene } from './scenes/LevelSelectScene';
 import { MainMenuScene } from './scenes/MainMenuScene';
 
-const MAX_RENDER_DPR = 3;
+const MAX_RENDER_DPR_DESKTOP = 3;
+const MAX_RENDER_DPR_MOBILE = 2;
 
 const getRenderDpr = (): number => {
   const raw = window.devicePixelRatio || 1;
-  return Math.max(1, Math.min(MAX_RENDER_DPR, Math.round(raw)));
+  const isCoarsePointer = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
+  const maxDpr = isCoarsePointer ? MAX_RENDER_DPR_MOBILE : MAX_RENDER_DPR_DESKTOP;
+  // Keep fractional DPR for smoother scaling while capping mobile GPU load.
+  return Math.max(1, Math.min(maxDpr, raw));
 };
 
 const getViewportSize = (): { width: number; height: number } => {

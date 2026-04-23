@@ -82,7 +82,10 @@ const WRONG_FLASH_DURATION = 90;
 const LAYER_SHADOW_COLOR = 0x000000;
 const LAYER_SHADOW_ALPHA = 0.28;
 const LAYER_SHADOW_SOFT_ALPHA = 0.08;
-const LAYER_SHADOW_SIZE_MULTIPLIER = 2.5;
+const IS_COARSE_POINTER = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
+const ENABLE_LAYER_SHADOW_BLUR = !IS_COARSE_POINTER;
+const ENABLE_LAYER_SHADOW_SOFT_PASS = !IS_COARSE_POINTER;
+const LAYER_SHADOW_SIZE_MULTIPLIER = IS_COARSE_POINTER ? 1.75 : 2.5;
 const LAYER_SHADOW_BLUR_QUALITY = 0; // 0: low, 1: medium, 2: high
 const LAYER_SHADOW_BLUR_RADIUS = 2.4; // CSS blur radius gibi dusunulebilir
 const LAYER_SHADOW_BLUR_STRENGTH = 0.5;
@@ -184,16 +187,18 @@ export class Tile implements ITileData {
     this.type = fallbackTexture;
 
     this.layerShadow = scene.add.graphics();
-    this.layerShadow.enableFilters();
-    this.layerShadowBlur = this.layerShadow.filters?.internal.addBlur(
-      LAYER_SHADOW_BLUR_QUALITY,
-      LAYER_SHADOW_BLUR_RADIUS,
-      LAYER_SHADOW_BLUR_RADIUS,
-      LAYER_SHADOW_BLUR_STRENGTH,
-      LAYER_SHADOW_COLOR,
-      LAYER_SHADOW_BLUR_STEPS,
-    );
-    this.layerShadowBlur?.setPaddingOverride(null);
+    if (ENABLE_LAYER_SHADOW_BLUR) {
+      this.layerShadow.enableFilters();
+      this.layerShadowBlur = this.layerShadow.filters?.internal.addBlur(
+        LAYER_SHADOW_BLUR_QUALITY,
+        LAYER_SHADOW_BLUR_RADIUS,
+        LAYER_SHADOW_BLUR_RADIUS,
+        LAYER_SHADOW_BLUR_STRENGTH,
+        LAYER_SHADOW_COLOR,
+        LAYER_SHADOW_BLUR_STEPS,
+      );
+      this.layerShadowBlur?.setPaddingOverride(null);
+    }
     this.sideMesh = scene.add.graphics();
     this.faceBase = scene.add.rectangle(worldX, worldY, this.currentFaceWidth, this.currentFaceHeight, FACE_FILL_COLOR);
     this.tileShell = scene.add.image(worldX, worldY, TILE_BASE_TEXTURE_KEY);
@@ -1035,17 +1040,19 @@ export class Tile implements ITileData {
       true,
     );
 
-    // Soft penumbra pass to avoid hard-edged look.
-    this.layerShadow.fillStyle(LAYER_SHADOW_COLOR, LAYER_SHADOW_SOFT_ALPHA);
-    this.layerShadow.fillPoints(
-      [
-        new Phaser.Math.Vector2(faceLeft + shadowOffsetX + softOffsetX, faceTop + shadowOffsetY + softOffsetY),
-        new Phaser.Math.Vector2(faceRight + shadowOffsetX + softOffsetX, faceTop + shadowOffsetY + softOffsetY),
-        new Phaser.Math.Vector2(faceRight + shadowOffsetX + softOffsetX, faceBottom + shadowOffsetY + softOffsetY),
-        new Phaser.Math.Vector2(faceLeft + shadowOffsetX + softOffsetX, faceBottom + shadowOffsetY + softOffsetY),
-      ],
-      true,
-    );
+    if (ENABLE_LAYER_SHADOW_SOFT_PASS) {
+      // Soft penumbra pass to avoid hard-edged look.
+      this.layerShadow.fillStyle(LAYER_SHADOW_COLOR, LAYER_SHADOW_SOFT_ALPHA);
+      this.layerShadow.fillPoints(
+        [
+          new Phaser.Math.Vector2(faceLeft + shadowOffsetX + softOffsetX, faceTop + shadowOffsetY + softOffsetY),
+          new Phaser.Math.Vector2(faceRight + shadowOffsetX + softOffsetX, faceTop + shadowOffsetY + softOffsetY),
+          new Phaser.Math.Vector2(faceRight + shadowOffsetX + softOffsetX, faceBottom + shadowOffsetY + softOffsetY),
+          new Phaser.Math.Vector2(faceLeft + shadowOffsetX + softOffsetX, faceBottom + shadowOffsetY + softOffsetY),
+        ],
+        true,
+      );
+    }
 
     this.layerShadow.setAlpha(ACCESSIBLE_ALPHA);
   }
