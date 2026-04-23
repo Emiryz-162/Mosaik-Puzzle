@@ -34,6 +34,11 @@ export type ParsedLayout = {
   maxLayerHeight: number;
 };
 
+// Mahjong-style stacking: each upper layer is slightly shifted diagonally.
+// Unit is tile-grid step (1 = one full tile step).
+export const LAYER_STAGGER_X = 0.5;
+export const LAYER_STAGGER_Y = -0.5;
+
 export function parseLayoutLayers(levelId: string, layoutLayers: LevelLayoutLayer[]): ParsedLayout {
   if (layoutLayers.length === 0) {
     throw new Error(`Level ${levelId} has no layout layers.`);
@@ -198,13 +203,17 @@ export function isAccessibleFromRemaining(
 
 function toPositionedTiles(parsed: ParsedLayout): PositionedLayoutTile[] {
   const positioned: PositionedLayoutTile[] = [];
+  const totalLayers = parsed.layerBounds.length;
 
   for (const tile of parsed.tiles) {
     const bounds = parsed.layerBounds[tile.layer];
+    const depthFromBottom = totalLayers - 1 - tile.layer;
+    const layerOffsetX = depthFromBottom * LAYER_STAGGER_X;
+    const layerOffsetY = depthFromBottom * LAYER_STAGGER_Y;
     positioned.push({
       ...tile,
-      x: tile.gridX - bounds.centerX,
-      y: tile.gridY - bounds.centerY,
+      x: tile.gridX - bounds.centerX + layerOffsetX,
+      y: tile.gridY - bounds.centerY + layerOffsetY,
       width: 1,
       height: 1,
     });

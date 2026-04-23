@@ -12,6 +12,7 @@ const REQUIRED_LAYER_COUNT: Record<LevelDifficulty, number> = {
   medium: 4,
   hard: 5,
 };
+const REQUIRED_GRID_SIZE = 6;
 const MIN_UNIQUE_TILE_TYPES = 8;
 const MAX_UNIQUE_TILE_TYPES = 18;
 
@@ -97,6 +98,23 @@ function validateLayoutAndDifficulty(level: LevelDefinition): void {
     throw new Error(
       `Level ${level.id} has invalid rotation step ${level.rotationStepDegrees}; expected 90 or 180.`,
     );
+  }
+
+  for (let layerIndex = 0; layerIndex < level.layoutLayers.length; layerIndex++) {
+    const rows = level.layoutLayers[layerIndex];
+    if (rows.length !== REQUIRED_GRID_SIZE) {
+      throw new Error(
+        `Level ${level.id} layer ${layerIndex} has ${rows.length} rows, expected ${REQUIRED_GRID_SIZE}.`,
+      );
+    }
+    for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) {
+      const row = rows[rowIndex];
+      if (row.length !== REQUIRED_GRID_SIZE) {
+        throw new Error(
+          `Level ${level.id} layer ${layerIndex} row ${rowIndex} has width ${row.length}, expected ${REQUIRED_GRID_SIZE}.`,
+        );
+      }
+    }
   }
 
   const tileCount = parseLayoutLayers(level.id, level.layoutLayers).tiles.length;

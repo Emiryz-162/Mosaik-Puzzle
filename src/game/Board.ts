@@ -7,7 +7,12 @@ import {
 } from '../config';
 import { getDefaultLevel } from '../levels/catalog';
 import type { LevelDefinition } from '../levels/types';
-import { parseLayoutLayers, type LayerBounds } from '../levels/layout';
+import {
+  LAYER_STAGGER_X,
+  LAYER_STAGGER_Y,
+  parseLayoutLayers,
+  type LayerBounds,
+} from '../levels/layout';
 
 const VERTICAL_GAP_EXTRA = 6;
 
@@ -296,30 +301,49 @@ export class Board {
     let normalizedSize = Math.max(minTileSize, Math.min(maxTileSizeFromWidth, maxTileSizeFromHeight));
     const widthGapCount = Math.max(0, this.maxLayerWidth - 1);
     const heightGapCount = Math.max(0, this.maxLayerHeight - 1);
+    const totalLayers = this.layerBounds.length;
+    const topDepthCount = Math.max(0, totalLayers - 1);
     let gapX = TILE_GAP;
     let gapY = TILE_GAP + VERTICAL_GAP_EXTRA;
+    let perLayerOffsetX = 0;
+    let perLayerOffsetY = 0;
+    let maxStackOffsetX = 0;
+    let maxStackOffsetY = 0;
     const borderWidth = 1;
     let template = Tile.getTemplateMetrics(normalizedSize, borderWidth);
+    const refreshStackOffsets = (): void => {
+      perLayerOffsetX = Math.round((template.faceWidth + gapX) * LAYER_STAGGER_X);
+      perLayerOffsetY = Math.round((template.faceHeight + gapY) * LAYER_STAGGER_Y);
+      maxStackOffsetX = topDepthCount * Math.abs(perLayerOffsetX);
+      maxStackOffsetY = topDepthCount * Math.abs(perLayerOffsetY);
+    };
+    refreshStackOffsets();
     const fitsLayout = (): boolean => {
       const totalWidth = template.faceWidth * this.maxLayerWidth + gapX * widthGapCount;
       const totalHeight = template.faceHeight * this.maxLayerHeight + gapY * heightGapCount;
-      return totalWidth <= availableWidth && totalHeight <= availableHeight;
+      return totalWidth + maxStackOffsetX <= availableWidth && totalHeight + maxStackOffsetY <= availableHeight;
     };
 
     while (normalizedSize > minTileSize && !fitsLayout()) {
       normalizedSize--;
       template = Tile.getTemplateMetrics(normalizedSize, borderWidth);
+      refreshStackOffsets();
     }
 
     if (!fitsLayout()) {
       if (widthGapCount > 0) {
-        const maxGapX = Math.floor((availableWidth - template.faceWidth * this.maxLayerWidth) / widthGapCount);
+        const maxGapX = Math.floor(
+          (availableWidth - maxStackOffsetX - template.faceWidth * this.maxLayerWidth) / widthGapCount,
+        );
         gapX = Math.max(0, Math.min(gapX, maxGapX));
       }
       if (heightGapCount > 0) {
-        const maxGapY = Math.floor((availableHeight - template.faceHeight * this.maxLayerHeight) / heightGapCount);
+        const maxGapY = Math.floor(
+          (availableHeight - maxStackOffsetY - template.faceHeight * this.maxLayerHeight) / heightGapCount,
+        );
         gapY = Math.max(0, Math.min(gapY, maxGapY));
       }
+      refreshStackOffsets();
     }
 
     this.tileGapX = gapX;
@@ -328,16 +352,19 @@ export class Board {
     this.tileStepX = template.faceWidth + gapX;
     this.tileStepY = template.faceHeight + gapY;
 
-    const boardCenterX = areaX + areaWidth / 2;
-    const boardCenterY = areaY + areaHeight / 2;
+    const boardCenterX = areaX + areaWidth / 2 - maxStackOffsetX / 2;
+    const boardCenterY = areaY + areaHeight / 2 + maxStackOffsetY / 2;
 
     for (let L = 0; L < this.layerBounds.length; L++) {
       const bounds = this.layerBounds[L];
       const layerTiles = this.tiles[L] ?? [];
+      const depthFromBottom = totalLayers - 1 - L;
+      const layerOffsetX = depthFromBottom * perLayerOffsetX;
+      const layerOffsetY = depthFromBottom * perLayerOffsetY;
 
       for (const tile of layerTiles) {
-        const baseX = boardCenterX + (tile.gridX - bounds.centerX) * this.tileStepX;
-        const baseY = boardCenterY + (tile.gridY - bounds.centerY) * this.tileStepY;
+        const baseX = boardCenterX + (tile.gridX - bounds.centerX) * this.tileStepX + layerOffsetX;
+        const baseY = boardCenterY + (tile.gridY - bounds.centerY) * this.tileStepY + layerOffsetY;
         const [worldX, worldY] = this.rotatePointAround(
           baseX,
           baseY,
