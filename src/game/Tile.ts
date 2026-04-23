@@ -54,6 +54,9 @@ const SIDE_FILL_COLOR = 0x8b8173;
 const SIDE_FILL_COLOR_ACCESSIBLE = 0xddd5c9;
 const FRAME_COLOR = 0x171717;
 const WHITE_BARRIER_ANIM_START_ALPHA = 0;
+const WHITE_BARRIER_ALPHA = 0.96;
+const WHITE_BARRIER_PADDING_X = 6;
+const WHITE_BARRIER_PADDING_Y = 5;
 
 const MATCH_FLASH_COLOR = 0xdff2c6;
 const MATCH_FLASH_ALPHA = 0.34;
@@ -149,6 +152,7 @@ export class Tile implements ITileData {
   private whiteBarrierVisible: boolean = false;
   private coveredOverlayVisible: boolean = false;
   private iconVisible: boolean = true;
+  private isSelected: boolean = false;
   private selectedVisualIntensity: number = 0;
   private wrongVisualIntensity: number = 0;
 
@@ -261,9 +265,7 @@ export class Tile implements ITileData {
     this.fitIconToFace();
     this.applyCoveredTint(this.coveredOverlayVisible);
 
-    this.whitePlate.setPosition(this.currentTopX, this.currentTopY);
-    this.whitePlate.setSize(this.currentFaceWidth, this.currentFaceHeight);
-    this.whitePlate.setDisplaySize(this.currentFaceWidth, this.currentFaceHeight);
+    this.updateWhiteBarrierGeometry();
 
     this.matchFlashOverlay.setPosition(this.currentTopX, this.currentTopY);
     this.matchFlashOverlay.setSize(this.currentFaceWidth, this.currentFaceHeight);
@@ -310,6 +312,7 @@ export class Tile implements ITileData {
     this.hintPulseTween = undefined;
     this.selectedVisualTween?.remove();
     this.selectedVisualTween = undefined;
+    this.isSelected = false;
     this.selectedVisualIntensity = 0;
     this.wrongVisualIntensity = 0;
 
@@ -365,6 +368,8 @@ export class Tile implements ITileData {
 
   setSelected(selected: boolean): void {
     this.border.setAlpha(0);
+    this.isSelected = selected;
+    this.updateVisualState();
     const targetIntensity = selected ? 1 : 0;
 
     if (
@@ -818,6 +823,7 @@ export class Tile implements ITileData {
       this.currentTopX + this.currentIconOffsetX,
       this.currentTopY + this.currentFaceHeight * ICON_VERTICAL_OFFSET_RATIO + this.currentIconOffsetY,
     );
+    this.updateWhiteBarrierGeometry();
   }
 
   private resolveIconContentMetrics(
@@ -952,9 +958,9 @@ export class Tile implements ITileData {
     }
 
     if (this.isAccessible) {
-      this.setIconVisible(true, false);
+      this.setIconVisible(this.isSelected, !this.isSelected);
       this.setCoveredOverlayVisible(false, true);
-      this.setWhiteBarrierVisible(false, false);
+      this.setWhiteBarrierVisible(!this.isSelected, !this.isSelected);
       return;
     }
 
@@ -1108,6 +1114,26 @@ export class Tile implements ITileData {
       Math.max(1, this.baseIconDisplayWidth * scale),
       Math.max(1, this.baseIconDisplayHeight * scale),
     );
+    this.updateWhiteBarrierGeometry();
+  }
+
+  private updateWhiteBarrierGeometry(): void {
+    const maxWidth = Math.max(10, this.currentFaceWidth - Math.max(4, this.currentFrameWidth * 3));
+    const maxHeight = Math.max(10, this.currentFaceHeight - Math.max(4, this.currentFrameWidth * 3));
+    const barrierWidth = Phaser.Math.Clamp(
+      Math.round(this.sprite.displayWidth + WHITE_BARRIER_PADDING_X),
+      10,
+      maxWidth,
+    );
+    const barrierHeight = Phaser.Math.Clamp(
+      Math.round(this.sprite.displayHeight + WHITE_BARRIER_PADDING_Y),
+      10,
+      maxHeight,
+    );
+    this.whitePlate.setPosition(this.sprite.x, this.sprite.y);
+    this.whitePlate.setSize(barrierWidth, barrierHeight);
+    this.whitePlate.setDisplaySize(barrierWidth, barrierHeight);
+    this.whitePlate.setStrokeStyle(0, FRAME_COLOR, 0);
   }
 
   private blendTint(fromColor: number, toColor: number, t: number): number {
@@ -1147,14 +1173,14 @@ export class Tile implements ITileData {
     }
 
     if (!animateIn) {
-      this.whitePlate.setAlpha(1);
+      this.whitePlate.setAlpha(WHITE_BARRIER_ALPHA);
       return;
     }
 
     this.whitePlate.setAlpha(WHITE_BARRIER_ANIM_START_ALPHA);
     this.whitePlateTween = this.scene.tweens.add({
       targets: this.whitePlate,
-      alpha: 1,
+      alpha: WHITE_BARRIER_ALPHA,
       duration: WHITE_BARRIER_APPEAR_DURATION,
       ease: 'Sine.easeOut',
       onComplete: () => {
