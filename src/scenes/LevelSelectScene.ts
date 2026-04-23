@@ -231,7 +231,7 @@ export class LevelSelectScene extends Phaser.Scene {
 }
 
 .mosaik-level-select-root .sections-panel {
-  width: min(620px, calc(100vw - 18px));
+  width: min(620px, calc(var(--app-vw, 100vw) - 18px));
   height: clamp(360px, 86vh, 780px);
   border-radius: 18px;
   border: 1px solid rgba(216, 180, 118, 0.72);
@@ -459,7 +459,7 @@ export class LevelSelectScene extends Phaser.Scene {
 
 @media (max-width: 560px) {
   .mosaik-level-select-root .sections-panel {
-    width: calc(100vw - 12px);
+    width: calc(var(--app-vw, 100vw) - 12px);
     border-radius: 14px;
     padding: 11px;
     gap: 10px;
@@ -626,7 +626,7 @@ export class LevelSelectScene extends Phaser.Scene {
       `calc(env(safe-area-inset-bottom, 0px) + ${overlaySidePadding}px + ${levelsBottomInset})`;
     this.sectionsOverlay.style.paddingLeft = `${overlaySidePadding}px`;
     const panelHeight =
-      `calc(100vh - (${safeTopCss}) - env(safe-area-inset-bottom, 0px) - ${levelsTopInset} - ${levelsBottomInset} - ${overlaySidePadding}px)`;
+      `calc(var(--app-vh, 100dvh) - (${safeTopCss}) - env(safe-area-inset-bottom, 0px) - ${levelsTopInset} - ${levelsBottomInset} - ${overlaySidePadding}px)`;
     this.sectionsPanel.style.height = panelHeight;
     this.sectionsPanel.style.maxHeight = panelHeight;
   }

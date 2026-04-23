@@ -17,6 +17,13 @@ const getViewportSize = (): { width: number; height: number } => {
   return { width, height };
 };
 
+const syncViewportCssVars = (): void => {
+  const { width, height } = getViewportSize();
+  const root = document.documentElement;
+  root.style.setProperty('--app-vw', `${width}px`);
+  root.style.setProperty('--app-vh', `${height}px`);
+};
+
 const createConfig = (): Phaser.Types.Core.GameConfig => {
   const dpr = getRenderDpr();
   const { width, height } = getViewportSize();
@@ -26,7 +33,7 @@ const createConfig = (): Phaser.Types.Core.GameConfig => {
     width: Math.max(1, Math.round(width * dpr)),
     height: Math.max(1, Math.round(height * dpr)),
     autoRound: true,
-    backgroundColor: '#16213e',
+    backgroundColor: '#130d0c',
     scene: [MainMenuScene, LevelSelectScene, GameScene],
     parent: 'game-root',
     scale: {
@@ -42,9 +49,11 @@ const createConfig = (): Phaser.Types.Core.GameConfig => {
   };
 };
 
+syncViewportCssVars();
 const game = new Phaser.Game(createConfig());
 
 const syncHighDpiCanvas = (): void => {
+  syncViewportCssVars();
   const dpr = getRenderDpr();
   const { width, height } = getViewportSize();
   const targetGameWidth = Math.max(1, Math.round(width * dpr));
@@ -74,3 +83,4 @@ const queueSyncHighDpiCanvas = (): void => {
 window.addEventListener('resize', queueSyncHighDpiCanvas, { passive: true });
 window.addEventListener('orientationchange', queueSyncHighDpiCanvas, { passive: true });
 window.visualViewport?.addEventListener('resize', queueSyncHighDpiCanvas, { passive: true });
+window.visualViewport?.addEventListener('scroll', queueSyncHighDpiCanvas, { passive: true });

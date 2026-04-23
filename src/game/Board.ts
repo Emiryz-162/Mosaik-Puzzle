@@ -10,6 +10,13 @@ import type { LevelDefinition } from '../levels/types';
 
 const VERTICAL_GAP_EXTRA = 6;
 
+export type BoardPlayfieldBounds = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+};
+
 export class Board {
   private scene: Phaser.Scene;
   // tiles[layer][index] - layer 0 = top (smallest), layer N-1 = bottom (widest)
@@ -27,6 +34,7 @@ export class Board {
   private layoutHalfTurnParity: 0 | 1 = 0;
   private isRotatingLayout: boolean = false;
   private layoutRotationTween?: Phaser.Tweens.Tween;
+  private playfieldBounds?: BoardPlayfieldBounds;
 
   constructor(scene: Phaser.Scene, onTileClick: (tile: Tile) => void) {
     this.scene = scene;
@@ -76,6 +84,25 @@ export class Board {
   resize(viewWidth: number, viewHeight: number): void {
     this.viewWidth = viewWidth;
     this.viewHeight = viewHeight;
+    this.layoutTiles();
+    this.refreshAccessibility();
+  }
+
+  setPlayfieldBounds(bounds?: BoardPlayfieldBounds): void {
+    if (!bounds) {
+      this.playfieldBounds = undefined;
+    } else {
+      const normalizedWidth = Math.max(1, bounds.width);
+      const normalizedHeight = Math.max(1, bounds.height);
+      this.playfieldBounds = {
+        x: bounds.x,
+        y: bounds.y,
+        width: normalizedWidth,
+        height: normalizedHeight,
+      };
+    }
+
+    if (this.tiles.length === 0) return;
     this.layoutTiles();
     this.refreshAccessibility();
   }
@@ -253,11 +280,15 @@ export class Board {
 
   private layoutTiles(onTileLaidOut?: (tile: Tile) => void): void {
     const maxLayerSize = Math.max(...this.layerSizes);
-    const horizontalPadding = Math.max(16, this.viewWidth * 0.06);
-    const verticalPadding = Math.max(24, this.viewHeight * 0.17);
-    const availableWidth = Math.max(160, this.viewWidth - horizontalPadding * 2);
-    const availableHeight = Math.max(160, this.viewHeight - verticalPadding * 2);
-    const minTileSize = 28;
+    const areaX = this.playfieldBounds?.x ?? 0;
+    const areaY = this.playfieldBounds?.y ?? 0;
+    const areaWidth = this.playfieldBounds?.width ?? this.viewWidth;
+    const areaHeight = this.playfieldBounds?.height ?? this.viewHeight;
+    const horizontalPadding = Math.max(10, areaWidth * 0.05);
+    const verticalPadding = Math.max(14, areaHeight * 0.07);
+    const availableWidth = Math.max(120, areaWidth - horizontalPadding * 2);
+    const availableHeight = Math.max(120, areaHeight - verticalPadding * 2);
+    const minTileSize = 22;
     const maxTileSizeFromWidth = Math.floor(availableWidth / Math.max(1, maxLayerSize));
     const maxTileSizeFromHeight = Math.floor(availableHeight / Math.max(1, maxLayerSize));
     let normalizedSize = Math.max(minTileSize, Math.min(maxTileSizeFromWidth, maxTileSizeFromHeight));
@@ -290,8 +321,8 @@ export class Board {
     this.tileStepX = template.faceWidth + gapX;
     this.tileStepY = template.faceHeight + gapY;
 
-    const boardCenterX = this.viewWidth / 2;
-    const boardCenterY = this.viewHeight / 2;
+    const boardCenterX = areaX + areaWidth / 2;
+    const boardCenterY = areaY + areaHeight / 2;
 
     for (let L = 0; L < this.layerSizes.length; L++) {
       const sizeInTiles = this.layerSizes[L];

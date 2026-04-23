@@ -556,7 +556,7 @@ export class MainMenuScene extends Phaser.Scene {
       .setStrokeStyle(2, this.theme.colors.gold, 0.8)
       .setInteractive();
     this.settingsTitle = this.add.text(0, -168, 'Settings', {
-      fontFamily: this.theme.fonts.ui,
+      fontFamily: this.theme.fonts.display,
       fontSize: '40px',
       fontStyle: 'bold',
       color: this.theme.text.light,
@@ -627,7 +627,7 @@ export class MainMenuScene extends Phaser.Scene {
       .setInteractive({ useHandCursor: true });
     const glaze = this.add.rectangle(0, -18, 304, 24, this.theme.colors.paper, 0.12);
     const label = this.add.text(0, 0, labelText, {
-      fontFamily: '"Yu Gothic UI Semibold", "Yu Gothic UI", "Meiryo", "Noto Sans JP", sans-serif',
+      fontFamily: this.theme.fonts.display,
       fontSize: '30px',
       fontStyle: 'bold',
       color: this.theme.text.light,
@@ -722,7 +722,7 @@ export class MainMenuScene extends Phaser.Scene {
       .setStrokeStyle(1, this.theme.colors.gold, 0.42)
       .setInteractive({ useHandCursor: true });
     const label = this.add.text(0, 0, labelText, {
-      fontFamily: this.theme.fonts.ui,
+      fontFamily: this.theme.fonts.display,
       fontSize: '24px',
       color: this.theme.text.light,
       fontStyle: 'bold',
