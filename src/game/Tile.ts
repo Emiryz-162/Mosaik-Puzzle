@@ -44,6 +44,10 @@ const RIGHT_THICKNESS_RATIO = 0.08;
 const MIN_THICKNESS = 2;
 const COVERED_TILE_TINT = 0x8d8680;
 const COVERED_ICON_TINT = 0x6f6a65;
+const SELECTED_TILE_TINT = 0xefe8d5;
+const SELECTED_ICON_TINT = 0xe8e2d1;
+const SELECTED_SCALE_BOOST = 0.022;
+const SELECTED_ANIM_DURATION = 120;
 
 const FACE_FILL_COLOR = 0xf6f1e8;
 const SIDE_FILL_COLOR = 0x8b8173;
@@ -97,6 +101,10 @@ export class Tile implements ITileData {
   private currentFrameWidth: number = 1;
   private currentIconOffsetX: number = 0;
   private currentIconOffsetY: number = 0;
+  private baseTileShellDisplayWidth: number = this.currentFaceWidth + this.currentRightThickness;
+  private baseTileShellDisplayHeight: number = this.currentFaceHeight + this.currentBottomThickness;
+  private baseIconDisplayWidth: number = Math.max(8, Math.round(this.currentFaceWidth * ICON_MAX_WIDTH_RATIO));
+  private baseIconDisplayHeight: number = Math.max(8, Math.round(this.currentFaceHeight * ICON_MAX_HEIGHT_RATIO));
 
   private showBottomExtrusion: boolean = true;
   private showRightExtrusion: boolean = true;
@@ -127,10 +135,12 @@ export class Tile implements ITileData {
   private whitePlateTween?: Phaser.Tweens.Tween;
   private spriteFadeTween?: Phaser.Tweens.Tween;
   private hintPulseTween?: Phaser.Tweens.Tween;
+  private selectedVisualTween?: Phaser.Tweens.Tween;
 
   private whiteBarrierVisible: boolean = false;
   private coveredOverlayVisible: boolean = false;
   private iconVisible: boolean = true;
+  private selectedVisualIntensity: number = 0;
 
   static getTemplateMetrics(size: number, borderWidth: number = 1): TileTemplateMetrics {
     const faceWidth = Math.max(22, Math.round(size * TILE_FACE_WIDTH_RATIO));
@@ -231,12 +241,15 @@ export class Tile implements ITileData {
 
     this.tileShell.setPosition(fullTileCenterX, fullTileCenterY);
     this.tileShell.setDisplaySize(fullTileWidth, fullTileHeight);
+    this.baseTileShellDisplayWidth = fullTileWidth;
+    this.baseTileShellDisplayHeight = fullTileHeight;
 
     this.faceBase.setPosition(this.currentTopX, this.currentTopY);
     this.faceBase.setSize(this.currentFaceWidth, this.currentFaceHeight);
     this.faceBase.setDisplaySize(this.currentFaceWidth, this.currentFaceHeight);
 
     this.fitIconToFace();
+    this.applyCoveredTint(this.coveredOverlayVisible);
 
     this.whitePlate.setPosition(this.currentTopX, this.currentTopY);
     this.whitePlate.setSize(this.currentFaceWidth, this.currentFaceHeight);
@@ -285,6 +298,9 @@ export class Tile implements ITileData {
     this.spriteFadeTween = undefined;
     this.hintPulseTween?.remove();
     this.hintPulseTween = undefined;
+    this.selectedVisualTween?.remove();
+    this.selectedVisualTween = undefined;
+    this.selectedVisualIntensity = 0;
 
     const visuals = this.getRenderableObjects();
     for (const visual of visuals) {
@@ -337,10 +353,35 @@ export class Tile implements ITileData {
   }
 
   setSelected(selected: boolean): void {
-    if (selected) {
-      this.border.setStrokeStyle(SELECTED_BORDER_WIDTH, COLOR_SELECTED_BORDER, 1);
+    this.border.setAlpha(0);
+    const targetIntensity = selected ? 1 : 0;
+
+    if (
+      !this.selectedVisualTween &&
+      Math.abs(this.selectedVisualIntensity - targetIntensity) < 0.001
+    ) {
+      return;
     }
-    this.border.setAlpha(selected ? 1 : 0);
+
+    this.selectedVisualTween?.remove();
+    this.selectedVisualTween = undefined;
+
+    const tweenState = { value: this.selectedVisualIntensity };
+    this.selectedVisualTween = this.scene.tweens.add({
+      targets: tweenState,
+      value: targetIntensity,
+      duration: SELECTED_ANIM_DURATION,
+      ease: 'Sine.easeOut',
+      onUpdate: () => {
+        this.selectedVisualIntensity = tweenState.value;
+        this.applyCoveredTint(this.coveredOverlayVisible);
+      },
+      onComplete: () => {
+        this.selectedVisualTween = undefined;
+        this.selectedVisualIntensity = targetIntensity;
+        this.applyCoveredTint(this.coveredOverlayVisible);
+      },
+    });
   }
 
   setType(type: string): void {
@@ -520,6 +561,8 @@ export class Tile implements ITileData {
     this.whitePlateTween = undefined;
     this.spriteFadeTween?.remove();
     this.spriteFadeTween = undefined;
+    this.selectedVisualTween?.remove();
+    this.selectedVisualTween = undefined;
     this.hitArea.disableInteractive();
     this.border.setAlpha(0);
     onStart?.();
@@ -567,6 +610,8 @@ export class Tile implements ITileData {
     this.spriteFadeTween = undefined;
     this.hintPulseTween?.remove();
     this.hintPulseTween = undefined;
+    this.selectedVisualTween?.remove();
+    this.selectedVisualTween = undefined;
 
     this.sideMesh.destroy();
     this.layerShadow.destroy();
@@ -618,6 +663,8 @@ export class Tile implements ITileData {
     const displayWidth = Math.max(8, Math.round(sourceWidth * scale));
     const displayHeight = Math.max(8, Math.round(sourceHeight * scale));
     this.sprite.setDisplaySize(displayWidth, displayHeight);
+    this.baseIconDisplayWidth = displayWidth;
+    this.baseIconDisplayHeight = displayHeight;
 
     const scaleX = displayWidth / metrics.frameWidth;
     const scaleY = displayHeight / metrics.frameHeight;
@@ -899,14 +946,46 @@ export class Tile implements ITileData {
   }
 
   private applyCoveredTint(covered: boolean): void {
-    if (covered) {
-      this.tileShell.setTint(COVERED_TILE_TINT);
-      this.sprite.setTint(COVERED_ICON_TINT);
+    const baseTileTint = covered ? COVERED_TILE_TINT : 0xffffff;
+    const baseIconTint = covered ? COVERED_ICON_TINT : 0xffffff;
+    const tileTint = this.blendTint(baseTileTint, SELECTED_TILE_TINT, this.selectedVisualIntensity);
+    const iconTint = this.blendTint(baseIconTint, SELECTED_ICON_TINT, this.selectedVisualIntensity);
+    this.applyTintValue(this.tileShell, tileTint);
+    this.applyTintValue(this.sprite, iconTint);
+
+    const scale = 1 + SELECTED_SCALE_BOOST * this.selectedVisualIntensity;
+    this.tileShell.setDisplaySize(
+      Math.max(1, this.baseTileShellDisplayWidth * scale),
+      Math.max(1, this.baseTileShellDisplayHeight * scale),
+    );
+    this.sprite.setDisplaySize(
+      Math.max(1, this.baseIconDisplayWidth * scale),
+      Math.max(1, this.baseIconDisplayHeight * scale),
+    );
+  }
+
+  private blendTint(fromColor: number, toColor: number, t: number): number {
+    const amount = Phaser.Math.Clamp(t, 0, 1);
+    const fromR = (fromColor >> 16) & 0xff;
+    const fromG = (fromColor >> 8) & 0xff;
+    const fromB = fromColor & 0xff;
+    const toR = (toColor >> 16) & 0xff;
+    const toG = (toColor >> 8) & 0xff;
+    const toB = toColor & 0xff;
+
+    const mixR = Math.round(fromR + (toR - fromR) * amount);
+    const mixG = Math.round(fromG + (toG - fromG) * amount);
+    const mixB = Math.round(fromB + (toB - fromB) * amount);
+    return (mixR << 16) | (mixG << 8) | mixB;
+  }
+
+  private applyTintValue(target: Phaser.GameObjects.Image, tint: number): void {
+    if (tint === 0xffffff) {
+      target.clearTint();
       return;
     }
 
-    this.tileShell.clearTint();
-    this.sprite.clearTint();
+    target.setTint(tint);
   }
 
   private setWhiteBarrierVisible(visible: boolean, animateIn: boolean): void {
