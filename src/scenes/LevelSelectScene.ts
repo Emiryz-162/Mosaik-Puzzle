@@ -576,17 +576,7 @@ export class LevelSelectScene extends Phaser.Scene {
   }
 
   private computeUnlockedThroughLevel(): number {
-    let unlockedThrough = 1;
-
-    for (let i = 0; i < this.levels.length; i++) {
-      const level = this.levels[i];
-      if (this.progressByLevelId[level.id]?.completed === true) {
-        unlockedThrough = Math.max(unlockedThrough, i + 2);
-      }
-    }
-
-    unlockedThrough = Math.max(unlockedThrough, this.selectedLevelIndex + 1);
-    return Phaser.Math.Clamp(unlockedThrough, 1, this.levels.length);
+    return this.levels.length;
   }
 
   private layoutBackground(width: number, height: number): void {
