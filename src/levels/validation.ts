@@ -1,4 +1,4 @@
-import { PYRAMID_LAYER_SIZES, TILE_TYPES } from '../config';
+import { TILE_TYPES } from '../config';
 import type { LevelDefinition } from './types';
 
 type TileMeta = {
@@ -15,15 +15,18 @@ type PositionedTile = TileMeta & {
   height: number;
 };
 
-const TOTAL_TILE_COUNT = PYRAMID_LAYER_SIZES.reduce((sum, size) => sum + size * size, 0);
 const VALID_TILE_TYPES = new Set<string>(TILE_TYPES);
-const TILE_POSITIONS = buildPositionedTiles();
-const BLOCKERS = buildBlockerMap(TILE_POSITIONS);
+const MIN_LAYER_COUNT = 3;
+const MAX_LAYER_COUNT = 5;
+const MIN_LAYER_SIZE = 2;
 
 export function validateLevelDefinition(level: LevelDefinition): void {
-  if (level.tileTypesById.length !== TOTAL_TILE_COUNT) {
+  validateLayerSizes(level);
+  const totalTileCount = computeTileCount(level.layerSizes);
+
+  if (level.tileTypesById.length !== totalTileCount) {
     throw new Error(
-      `Level ${level.id} has ${level.tileTypesById.length} tiles, expected ${TOTAL_TILE_COUNT}.`,
+      `Level ${level.id} has ${level.tileTypesById.length} tiles, expected ${totalTileCount}.`,
     );
   }
 
@@ -44,13 +47,16 @@ export function validateLevelDefinition(level: LevelDefinition): void {
     }
   }
 
-  if (level.solutionPath.length * 2 !== TOTAL_TILE_COUNT) {
+  if (level.solutionPath.length * 2 !== totalTileCount) {
     throw new Error(
-      `Level ${level.id} solutionPath has ${level.solutionPath.length} pairs, expected ${TOTAL_TILE_COUNT / 2}.`,
+      `Level ${level.id} solutionPath has ${level.solutionPath.length} pairs, expected ${totalTileCount / 2}.`,
     );
   }
 
-  const remaining = new Set<number>(Array.from({ length: TOTAL_TILE_COUNT }, (_, i) => i));
+  const positionedTiles = buildPositionedTiles(level.layerSizes);
+  const blockers = buildBlockerMap(positionedTiles);
+  const remaining = new Set<number>(Array.from({ length: totalTileCount }, (_, i) => i));
+
   for (const [a, b] of level.solutionPath) {
     if (a === b) {
       throw new Error(`Level ${level.id} has invalid pair [${a}, ${b}] with identical ids.`);
@@ -61,7 +67,10 @@ export function validateLevelDefinition(level: LevelDefinition): void {
     if (level.tileTypesById[a] !== level.tileTypesById[b]) {
       throw new Error(`Level ${level.id} pair [${a}, ${b}] does not match by type.`);
     }
-    if (!isAccessibleFromRemaining(a, remaining) || !isAccessibleFromRemaining(b, remaining)) {
+    if (
+      !isAccessibleFromRemaining(a, remaining, blockers) ||
+      !isAccessibleFromRemaining(b, remaining, blockers)
+    ) {
       throw new Error(`Level ${level.id} pair [${a}, ${b}] is not accessible at its step.`);
     }
 
@@ -74,9 +83,39 @@ export function validateLevelDefinition(level: LevelDefinition): void {
   }
 }
 
-function buildPositionedTiles(): PositionedTile[] {
+function validateLayerSizes(level: LevelDefinition): void {
+  if (level.layerSizes.length < MIN_LAYER_COUNT || level.layerSizes.length > MAX_LAYER_COUNT) {
+    throw new Error(
+      `Level ${level.id} has ${level.layerSizes.length} layers, expected between ${MIN_LAYER_COUNT} and ${MAX_LAYER_COUNT}.`,
+    );
+  }
+
+  let previousSize = 0;
+  for (let i = 0; i < level.layerSizes.length; i++) {
+    const size = level.layerSizes[i];
+    if (!Number.isInteger(size) || size < MIN_LAYER_SIZE) {
+      throw new Error(`Level ${level.id} has invalid layer size ${size} at index ${i}.`);
+    }
+    if (size <= previousSize) {
+      throw new Error(
+        `Level ${level.id} layer sizes must be strictly increasing (got ${previousSize}, ${size}).`,
+      );
+    }
+    previousSize = size;
+  }
+
+  const totalTileCount = computeTileCount(level.layerSizes);
+  if (totalTileCount % 2 !== 0) {
+    throw new Error(`Level ${level.id} has odd tile count (${totalTileCount}), expected an even number.`);
+  }
+}
+
+function computeTileCount(layerSizes: number[]): number {
+  return layerSizes.reduce((sum, size) => sum + size * size, 0);
+}
+
+function buildPositionedTiles(layerSizes: number[]): PositionedTile[] {
   const positioned: PositionedTile[] = [];
-  const maxLayerSize = Math.max(...PYRAMID_LAYER_SIZES);
   const step = 1;
   const boardCenterX = 0;
   const boardCenterY = 0;
@@ -84,8 +123,8 @@ function buildPositionedTiles(): PositionedTile[] {
   const height = 1;
   let tileId = 0;
 
-  for (let layer = 0; layer < PYRAMID_LAYER_SIZES.length; layer++) {
-    const size = PYRAMID_LAYER_SIZES[layer];
+  for (let layer = 0; layer < layerSizes.length; layer++) {
+    const size = layerSizes[layer];
     const layerPixelWidth = size * step;
     const layerPixelHeight = size * step;
     const startX = boardCenterX - layerPixelWidth / 2 + step / 2;
@@ -105,11 +144,6 @@ function buildPositionedTiles(): PositionedTile[] {
         });
       }
     }
-  }
-
-  if (positioned.length !== maxLayerSize * maxLayerSize + 4 + 9) {
-    // Keep a lightweight sanity check tied to known pyramid sizes (2/3/4/5).
-    // This branch is intentionally no-op; correctness is enforced by TOTAL_TILE_COUNT.
   }
 
   return positioned;
@@ -135,9 +169,13 @@ function buildBlockerMap(positionedTiles: PositionedTile[]): Map<number, Set<num
   return blockers;
 }
 
-function isAccessibleFromRemaining(tileId: number, remaining: Set<number>): boolean {
-  const blockers = BLOCKERS.get(tileId) ?? new Set<number>();
-  for (const blockerId of blockers) {
+function isAccessibleFromRemaining(
+  tileId: number,
+  remaining: Set<number>,
+  blockers: Map<number, Set<number>>,
+): boolean {
+  const tileBlockers = blockers.get(tileId) ?? new Set<number>();
+  for (const blockerId of tileBlockers) {
     if (remaining.has(blockerId)) return false;
   }
   return true;

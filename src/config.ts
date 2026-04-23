@@ -17,11 +17,6 @@ export const MAIN_MENU_BACKGROUND_FILENAME = 'mainmenu.png';
 // 3D depth effect: each upper layer is shifted this many px toward upper-right
 export const LAYER_SHADOW_X = 10;
 export const LAYER_SHADOW_Y = 10;
-
-// Layer sizes top->bottom: 2x2, 3x3, 4x4, 5x5
-// Total tiles: 4+9+16+25 = 54
-export const PYRAMID_LAYER_SIZES = [2, 3, 4, 5];
-export const PYRAMID_LAYERS = PYRAMID_LAYER_SIZES.length;
 export const TILE_TYPES = [
   'nature_01',
   'nature_02',

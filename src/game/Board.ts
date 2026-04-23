@@ -2,7 +2,7 @@ import * as Phaser from 'phaser';
 import { Tile } from './Tile';
 import {
   CANVAS_WIDTH, CANVAS_HEIGHT,
-  TILE_SIZE, TILE_GAP, PYRAMID_LAYERS, PYRAMID_LAYER_SIZES,
+  TILE_SIZE, TILE_GAP,
   TILE_TYPES, REVEAL_DURATION,
 } from '../config';
 import { getDefaultLevel } from '../levels/catalog';
@@ -22,6 +22,7 @@ export class Board {
   private tileGapY: number = TILE_GAP + VERTICAL_GAP_EXTRA;
   private tileStepX: number = Tile.getTemplateMetrics(TILE_SIZE).faceWidth + TILE_GAP;
   private tileStepY: number = Tile.getTemplateMetrics(TILE_SIZE).faceHeight + TILE_GAP + VERTICAL_GAP_EXTRA;
+  private layerSizes: number[] = [];
   private layoutRotationAngle: number = 0;
   private layoutHalfTurnParity: 0 | 1 = 0;
   private isRotatingLayout: boolean = false;
@@ -39,6 +40,10 @@ export class Board {
   ): void {
     this.viewWidth = viewWidth;
     this.viewHeight = viewHeight;
+    this.layerSizes = levelDefinition.layerSizes.slice();
+    if (this.layerSizes.length === 0) {
+      throw new Error(`Level ${levelDefinition.id} has no layers.`);
+    }
     this.layoutRotationTween?.remove();
     this.layoutRotationTween = undefined;
     this.layoutRotationAngle = 0;
@@ -48,13 +53,13 @@ export class Board {
     this.tiles = [];
     let idCounter = 0;
 
-    for (let L = 0; L < PYRAMID_LAYERS; L++) {
+    for (let L = 0; L < this.layerSizes.length; L++) {
       const layerTiles: Tile[] = [];
-      const size = PYRAMID_LAYER_SIZES[L];
+      const size = this.layerSizes[L];
 
       for (let gy = 0; gy < size; gy++) {
         for (let gx = 0; gx < size; gx++) {
-          const tile = this.createBaseTileModel(idCounter++, L, gx, gy);
+          const tile = this.createBaseTileModel(idCounter++, L, gx, gy, this.layerSizes.length);
 
           tile.on('pointerdown', () => this.onTileClick(tile));
           layerTiles.push(tile);
@@ -230,7 +235,7 @@ export class Board {
   }
 
   private applyLevelDefinition(levelDefinition: LevelDefinition): void {
-    const expectedTileCount = PYRAMID_LAYER_SIZES.reduce((sum, size) => sum + size * size, 0);
+    const expectedTileCount = this.layerSizes.reduce((sum, size) => sum + size * size, 0);
     if (levelDefinition.tileTypesById.length !== expectedTileCount) {
       throw new Error(
         `Level ${levelDefinition.id} has ${levelDefinition.tileTypesById.length} tiles, expected ${expectedTileCount}.`,
@@ -247,7 +252,7 @@ export class Board {
   }
 
   private layoutTiles(onTileLaidOut?: (tile: Tile) => void): void {
-    const maxLayerSize = Math.max(...PYRAMID_LAYER_SIZES);
+    const maxLayerSize = Math.max(...this.layerSizes);
     const horizontalPadding = Math.max(16, this.viewWidth * 0.06);
     const verticalPadding = Math.max(24, this.viewHeight * 0.17);
     const availableWidth = Math.max(160, this.viewWidth - horizontalPadding * 2);
@@ -288,8 +293,8 @@ export class Board {
     const boardCenterX = this.viewWidth / 2;
     const boardCenterY = this.viewHeight / 2;
 
-    for (let L = 0; L < PYRAMID_LAYERS; L++) {
-      const sizeInTiles = PYRAMID_LAYER_SIZES[L];
+    for (let L = 0; L < this.layerSizes.length; L++) {
+      const sizeInTiles = this.layerSizes[L];
       const layerTiles = this.tiles[L] ?? [];
       const layerPixelWidth = sizeInTiles * this.tileStepX;
       const layerPixelHeight = sizeInTiles * this.tileStepY;
@@ -332,16 +337,24 @@ export class Board {
     ];
   }
 
-  private createBaseTileModel(id: number, layer: number, gridX: number, gridY: number): Tile {
+  private createBaseTileModel(
+    id: number,
+    layer: number,
+    gridX: number,
+    gridY: number,
+    totalLayers: number,
+  ): Tile {
     // Empty template first; type/icon is assigned after board placement.
     const placeholderType = TILE_TYPES[0];
-    return new Tile(this.scene, {
+    const tile = new Tile(this.scene, {
       id,
       type: placeholderType,
       layer,
       gridX,
       gridY,
     }, 0, 0);
+    tile.setTotalLayers(totalLayers);
+    return tile;
   }
 
   private refreshExtrusionVisibility(): void {

@@ -89,6 +89,7 @@ type GameSceneStartData = {
 };
 
 type HapticPattern = 'light' | 'medium' | 'heavy' | 'success' | 'error';
+type ThemeFolder = (typeof TILE_THEME_SEQUENCE)[number]['folder'];
 
 const SFX_ASSETS = {
   tileSelect: { key: 'sfx_tile_select', path: '/assets/audio/sfx/tile_select.ogg', volume: 0.34 },
@@ -100,6 +101,24 @@ const SFX_ASSETS = {
   hintReveal: { key: 'sfx_hint_reveal', path: '/assets/audio/sfx/hint_reveal.ogg', volume: 0.38 },
   undoRewind: { key: 'sfx_undo_rewind', path: '/assets/audio/sfx/undo_rewind.ogg', volume: 0.45 },
   puzzleComplete: { key: 'sfx_puzzle_complete', path: '/assets/audio/sfx/puzzle_complete.ogg', volume: 0.5 },
+} as const;
+
+const AMBIENCE_ASSETS: Record<ThemeFolder, { key: string; path: string; volume: number }> = {
+  nature: {
+    key: 'ambience_nature_loop',
+    path: '/assets/audio/ambience/nature/nature_ambient.wav',
+    volume: 0.3,
+  },
+  traditional: {
+    key: 'ambience_traditional_loop',
+    path: '/assets/audio/ambience/traditional/traditional_ambient.wav',
+    volume: 0.28,
+  },
+  masks: {
+    key: 'ambience_masks_loop',
+    path: '/assets/audio/ambience/masks/mask-ambient.wav',
+    volume: 0.28,
+  },
 } as const;
 
 const readCssVar = (name: string, fallback: string): string => {
@@ -230,6 +249,9 @@ export class GameScene extends Phaser.Scene {
   private rotationTelegraphTimer?: Phaser.Time.TimerEvent;
   private preloadLevelId: string = DEFAULT_LEVEL_ID;
   private preloadThemeBackgroundKey: string = `theme_background_${TILE_THEME_SEQUENCE[0].folder}`;
+  private activeThemeFolder: ThemeFolder = TILE_THEME_SEQUENCE[0].folder;
+  private ambienceSound?: Phaser.Sound.BaseSound;
+  private ambienceSoundKey?: string;
   private settingsState: AppSettings = { ...DEFAULT_APP_SETTINGS };
 
   constructor() {
@@ -245,6 +267,7 @@ export class GameScene extends Phaser.Scene {
     const preloadLevelIndex = levels.findIndex(level => level.id === this.preloadLevelId);
     const normalizedLevelIndex = preloadLevelIndex >= 0 ? preloadLevelIndex : 0;
     const theme = TILE_THEME_SEQUENCE[normalizedLevelIndex % TILE_THEME_SEQUENCE.length];
+    this.activeThemeFolder = theme.folder;
     this.preloadThemeBackgroundKey = `theme_background_${theme.folder}`;
 
     for (const type of TILE_TYPES) {
@@ -283,10 +306,19 @@ export class GameScene extends Phaser.Scene {
     }
 
     this.preloadSfxAssets();
+    this.preloadAmbienceAssets();
   }
 
   private preloadSfxAssets(): void {
     for (const asset of Object.values(SFX_ASSETS)) {
+      if (!this.cache.audio.exists(asset.key)) {
+        this.load.audio(asset.key, asset.path);
+      }
+    }
+  }
+
+  private preloadAmbienceAssets(): void {
+    for (const asset of Object.values(AMBIENCE_ASSETS)) {
       if (!this.cache.audio.exists(asset.key)) {
         this.load.audio(asset.key, asset.path);
       }
@@ -315,6 +347,47 @@ export class GameScene extends Phaser.Scene {
     } catch {
       // Keep gameplay resilient when host bridge is unavailable.
     }
+  }
+
+  private syncAmbienceState(): void {
+    if (!this.settingsState.music) {
+      this.stopAmbience();
+      return;
+    }
+
+    const ambienceAsset = AMBIENCE_ASSETS[this.activeThemeFolder];
+    if (!this.cache.audio.exists(ambienceAsset.key)) {
+      this.stopAmbience();
+      return;
+    }
+
+    if (this.ambienceSound && this.ambienceSoundKey === ambienceAsset.key) {
+      if (!this.ambienceSound.isPlaying) {
+        this.ambienceSound.play({ loop: true, volume: ambienceAsset.volume });
+      }
+      return;
+    }
+
+    this.stopAmbience();
+    const ambienceSound = this.sound.add(ambienceAsset.key, {
+      loop: true,
+      volume: ambienceAsset.volume,
+    });
+    ambienceSound.play();
+    this.ambienceSound = ambienceSound;
+    this.ambienceSoundKey = ambienceAsset.key;
+  }
+
+  private stopAmbience(): void {
+    if (!this.ambienceSound) {
+      this.ambienceSoundKey = undefined;
+      return;
+    }
+
+    this.ambienceSound.stop();
+    this.ambienceSound.destroy();
+    this.ambienceSound = undefined;
+    this.ambienceSoundKey = undefined;
   }
 
   private computeCompletionScore(): number {
@@ -355,6 +428,7 @@ export class GameScene extends Phaser.Scene {
     const requestedLevelIndex = this.availableLevels.findIndex(level => level.id === requestedLevelId);
     this.activeLevelIndex = requestedLevelIndex >= 0 ? requestedLevelIndex : 0;
     this.activeLevel = this.availableLevels[this.activeLevelIndex];
+    this.activeThemeFolder = TILE_THEME_SEQUENCE[this.activeLevelIndex % TILE_THEME_SEQUENCE.length].folder;
 
     const { width, height } = this.scale.gameSize;
     this.background = this.add.image(width / 2, height / 2, this.preloadThemeBackgroundKey).setDepth(-100);
@@ -367,6 +441,7 @@ export class GameScene extends Phaser.Scene {
     this.updateMoveText();
     this.updateLevelText();
     this.refreshSettingsRows();
+    this.syncAmbienceState();
 
     this.layout(width, height);
     this.scale.on(Phaser.Scale.Events.RESIZE, this.handleResize, this);
@@ -587,9 +662,37 @@ export class GameScene extends Phaser.Scene {
   private playRotationTelegraph(onComplete: () => void): void {
     this.rotationTelegraphTimer?.remove(false);
     this.rotationTelegraphTimer = undefined;
+    this.tweens.killTweensOf([this.rotationCompass, this.rotationCompassNeedle]);
+
+    this.rotationCompass.setVisible(true).setAlpha(0.34).setScale(0.9);
+    this.rotationCompassNeedle.setAngle(-24);
+
+    const compassPulseDuration = Math.max(90, Math.round(ROTATION_TELEGRAPH_DURATION * 0.46));
+    const needleSweepDuration = Math.max(90, Math.round(ROTATION_TELEGRAPH_DURATION * 0.42));
+
+    this.tweens.add({
+      targets: this.rotationCompass,
+      alpha: 0.98,
+      scaleX: 1.08,
+      scaleY: 1.08,
+      duration: compassPulseDuration,
+      yoyo: true,
+      ease: 'Sine.easeInOut',
+    });
+
+    this.tweens.add({
+      targets: this.rotationCompassNeedle,
+      angle: 24,
+      duration: needleSweepDuration,
+      yoyo: true,
+      ease: 'Sine.easeInOut',
+    });
 
     this.rotationTelegraphTimer = this.time.delayedCall(ROTATION_TELEGRAPH_DURATION, () => {
       this.rotationTelegraphTimer = undefined;
+      this.tweens.killTweensOf([this.rotationCompass, this.rotationCompassNeedle]);
+      this.rotationCompass.setVisible(false).setAlpha(0.92).setScale(1);
+      this.rotationCompassNeedle.setAngle(0);
       onComplete();
     });
   }
@@ -814,6 +917,7 @@ export class GameScene extends Phaser.Scene {
     this.rotationPending = false;
     this.rotationInProgress = false;
     this.hintInProgress = false;
+    this.stopAmbience();
     this.input.enabled = true;
   }
 
@@ -1386,6 +1490,9 @@ export class GameScene extends Phaser.Scene {
   private toggleSetting(key: AppSettingKey): void {
     this.settingsState[key] = !this.settingsState[key];
     persistAppSettings(this.settingsState);
+    if (key === 'music') {
+      this.syncAmbienceState();
+    }
     this.refreshSettingsRows(true, key);
   }
 
@@ -1598,6 +1705,13 @@ export class GameScene extends Phaser.Scene {
     this.hudStatsBorder.setSize(statsWidth - ui(4), statsHeight - ui(4));
     this.hudStatsBorder.setDisplaySize(statsWidth - ui(4), statsHeight - ui(4));
     this.moveText.setPosition(statsX, statsY);
+    const compassGap = Math.max(ui(14), Math.round(topIconDiameter * 0.28));
+    const compassX = Phaser.Math.Clamp(
+      Math.round(statsX - statsWidth / 2 - compassGap),
+      minCenterX,
+      maxCenterX,
+    );
+    this.rotationCompass.setPosition(compassX, statsY);
 
     const bottomIconDiameter = Phaser.Math.Clamp(
       Math.round(topIconDiameter * 1.32),

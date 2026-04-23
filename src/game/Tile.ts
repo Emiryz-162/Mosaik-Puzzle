@@ -6,7 +6,6 @@ import {
   ACCESSIBLE_ALPHA,
   COLOR_SELECTED_BORDER,
   MATCH_ANIM_DURATION,
-  PYRAMID_LAYERS,
   LAYER_SHADOW_X,
   LAYER_SHADOW_Y,
   COLOR_ACCESSIBLE_TILE,
@@ -97,6 +96,7 @@ export class Tile implements ITileData {
   layer: number;
   gridX: number;
   gridY: number;
+  private totalLayers: number = 1;
   isRemoved: boolean = false;
   isRevealed: boolean = false;
   isRemoving: boolean = false;
@@ -233,6 +233,12 @@ export class Tile implements ITileData {
   get size(): number { return this.currentSize; }
   get width(): number { return this.currentFaceWidth; }
   get height(): number { return this.currentFaceHeight; }
+
+  setTotalLayers(totalLayers: number): void {
+    this.totalLayers = Math.max(1, Math.round(totalLayers));
+    this.updateRenderDepths();
+    this.drawLayerShadow();
+  }
 
   setLayout(worldX: number, worldY: number, size: number, borderWidth: number): void {
     if (!this.faceBase.active) return;
@@ -958,9 +964,10 @@ export class Tile implements ITileData {
     }
 
     if (this.isAccessible) {
-      this.setIconVisible(this.isSelected, !this.isSelected);
+      // Playable tiles must keep their pattern readable at a glance.
+      this.setIconVisible(true, false);
       this.setCoveredOverlayVisible(false, true);
-      this.setWhiteBarrierVisible(!this.isSelected, !this.isSelected);
+      this.setWhiteBarrierVisible(false, false);
       return;
     }
 
@@ -978,7 +985,7 @@ export class Tile implements ITileData {
     this.layerShadow.clear();
 
     // Bottom layer has no tiles underneath; keep it shadow-free.
-    if (this.layer >= PYRAMID_LAYERS - 1) {
+    if (this.layer >= this.totalLayers - 1) {
       this.layerShadow.setAlpha(0);
       return;
     }
@@ -1047,7 +1054,7 @@ export class Tile implements ITileData {
     // Depth model:
     // 1) Upper layers are always above lower layers (including side faces).
     // 2) Within the same layer, top face stays above side faces.
-    const layerSort = (PYRAMID_LAYERS - 1 - this.layer) * 100;
+    const layerSort = (this.totalLayers - 1 - this.layer) * 100;
     const intraLayerSort = (this.gridY * 10 + this.gridX) * 0.1;
 
     const shadowDepth = layerSort + intraLayerSort - 1;
