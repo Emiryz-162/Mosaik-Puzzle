@@ -22,14 +22,12 @@ type SettingsRowUI = {
   key: SettingKey;
   rowBg: Phaser.GameObjects.Rectangle;
   label: Phaser.GameObjects.Text;
-  switchZone: Phaser.GameObjects.Zone;
-  switchTrackBody: Phaser.GameObjects.Rectangle;
-  switchTrackLeftCap: Phaser.GameObjects.Arc;
-  switchTrackRightCap: Phaser.GameObjects.Arc;
-  switchKnobShadow: Phaser.GameObjects.Arc;
-  switchKnob: Phaser.GameObjects.Arc;
-  switchLeftX: number;
-  switchRightX: number;
+  toggleZone: Phaser.GameObjects.Zone;
+  toggleTrack: Phaser.GameObjects.Rectangle;
+  toggleKnobShadow: Phaser.GameObjects.Arc;
+  toggleKnob: Phaser.GameObjects.Arc;
+  toggleLeftX: number;
+  toggleRightX: number;
 };
 
 type ActionButtonUI = {
@@ -884,45 +882,36 @@ export class GameScene extends Phaser.Scene {
       color: '#e5ecff',
     }).setOrigin(0, 0.5);
 
-    const switchZone = this.add.zone(0, 0, 124, 50).setInteractive({ useHandCursor: true });
-    const switchTrackBody = this.add.rectangle(0, 0, 80, 32, 0x5f3034, 0.92)
-      .setStrokeStyle(2, 0x889cc4, 0.7);
-    const switchTrackLeftCap = this.add.circle(0, 0, 16, 0x5f3034, 0.92)
-      .setStrokeStyle(2, 0x889cc4, 0.7);
-    const switchTrackRightCap = this.add.circle(0, 0, 16, 0x5f3034, 0.92)
-      .setStrokeStyle(2, 0x889cc4, 0.7);
-    const switchKnobShadow = this.add.circle(0, 0, 14, 0x050a16, 0.44);
-    const switchKnob = this.add.circle(0, 0, 14, 0xdde7ff, 1)
-      .setStrokeStyle(2, 0x5f7bc3, 0.6);
+    const toggleZone = this.add.zone(0, 0, 96, 46).setInteractive({ useHandCursor: true });
+    const toggleTrack = this.add.rectangle(0, 0, 66, 28, 0x291b18, 0.98)
+      .setStrokeStyle(1, 0xd4af6a, 0.92);
+    const toggleKnobShadow = this.add.circle(0, 0, 10, 0x020612, 0.34);
+    const toggleKnob = this.add.circle(0, 0, 9, 0x9f2f1f, 0.98);
 
     const onPress = (): void => this.toggleSetting(key);
     rowBg.on('pointerdown', onPress);
     label.setInteractive({ useHandCursor: true }).on('pointerdown', onPress);
-    switchZone.on('pointerdown', onPress);
+    toggleZone.on('pointerdown', onPress);
 
     this.settingsPanel.add([
       rowBg,
       label,
-      switchTrackBody,
-      switchTrackLeftCap,
-      switchTrackRightCap,
-      switchKnobShadow,
-      switchKnob,
-      switchZone,
+      toggleTrack,
+      toggleKnobShadow,
+      toggleKnob,
+      toggleZone,
     ]);
 
     return {
       key,
       rowBg,
       label,
-      switchZone,
-      switchTrackBody,
-      switchTrackLeftCap,
-      switchTrackRightCap,
-      switchKnobShadow,
-      switchKnob,
-      switchLeftX: 0,
-      switchRightX: 0,
+      toggleZone,
+      toggleTrack,
+      toggleKnobShadow,
+      toggleKnob,
+      toggleLeftX: 0,
+      toggleRightX: 0,
     };
   }
 
@@ -988,37 +977,42 @@ export class GameScene extends Phaser.Scene {
 
   private toggleSetting(key: SettingKey): void {
     this.settingsState[key] = !this.settingsState[key];
-    this.refreshSettingsRows(true);
+    this.refreshSettingsRows(true, key);
   }
 
-  private refreshSettingsRows(animateKnob: boolean = false): void {
+  private refreshSettingsRows(animateKnob: boolean = false, animatedKey?: SettingKey): void {
     for (const row of this.settingsRows) {
       const enabled = this.settingsState[row.key];
-      const trackColor = enabled ? 0x3a9d5b : 0x753740;
-      const trackStroke = enabled ? 0x8fd4a8 : 0x9eaecf;
-      row.switchTrackBody.setFillStyle(trackColor, enabled ? 0.96 : 0.9);
-      row.switchTrackBody.setStrokeStyle(2, trackStroke, enabled ? 0.9 : 0.74);
-      row.switchTrackLeftCap.setFillStyle(trackColor, enabled ? 0.96 : 0.9);
-      row.switchTrackLeftCap.setStrokeStyle(2, trackStroke, enabled ? 0.9 : 0.74);
-      row.switchTrackRightCap.setFillStyle(trackColor, enabled ? 0.96 : 0.9);
-      row.switchTrackRightCap.setStrokeStyle(2, trackStroke, enabled ? 0.9 : 0.74);
+      const shouldAnimate = animateKnob && row.key === animatedKey;
+      const knobFill = enabled ? 0x4ecf6f : 0x9f2f1f;
+      const trackFill = enabled ? 0x2f3e28 : 0x291b18;
+      const targetX = enabled ? row.toggleRightX : row.toggleLeftX;
 
-      const knobTargetX = enabled ? row.switchRightX : row.switchLeftX;
-      row.switchKnob.setFillStyle(enabled ? 0xe7f2ff : 0xcdd7ec, 1);
-      row.switchKnob.setStrokeStyle(2, 0x5f7bc3, enabled ? 0.84 : 0.54);
-      row.switchKnobShadow.setAlpha(enabled ? 0.52 : 0.38);
+      row.toggleTrack.setFillStyle(trackFill, 0.98);
+      row.toggleKnob.setFillStyle(knobFill, 0.98);
+      row.toggleKnobShadow.setAlpha(enabled ? 0.42 : 0.33);
 
-      if (animateKnob) {
-        this.tweens.killTweensOf([row.switchKnob, row.switchKnobShadow]);
+      if (shouldAnimate) {
+        this.tweens.killTweensOf([row.toggleKnob, row.toggleKnobShadow]);
         this.tweens.add({
-          targets: [row.switchKnob, row.switchKnobShadow],
-          x: knobTargetX,
+          targets: [row.toggleKnob, row.toggleKnobShadow],
+          x: targetX,
           duration: 130,
-          ease: 'Sine.easeOut',
+          ease: 'Sine.easeInOut',
+        });
+        this.tweens.add({
+          targets: [row.toggleKnob, row.toggleKnobShadow],
+          scaleX: 1.08,
+          scaleY: 1.08,
+          duration: 85,
+          yoyo: true,
+          ease: 'Sine.easeInOut',
         });
       } else {
-        row.switchKnob.setX(knobTargetX);
-        row.switchKnobShadow.setX(knobTargetX + 1);
+        row.toggleKnob.setX(targetX);
+        row.toggleKnobShadow.setX(targetX + 1);
+        row.toggleKnob.setScale(1);
+        row.toggleKnobShadow.setScale(1);
       }
     }
   }
@@ -1165,13 +1159,16 @@ export class GameScene extends Phaser.Scene {
     const rowGap = Phaser.Math.Clamp(Math.round(panelHeight * 0.22), 58, 90);
     const rowWidth = panelWidth - 40;
     const rowHeight = Phaser.Math.Clamp(Math.round(panelHeight * 0.15), 44, 72);
-    const switchWidth = Phaser.Math.Clamp(Math.round(panelWidth * 0.26), 96, 142);
-    const switchHeight = Phaser.Math.Clamp(Math.round(rowHeight * 0.58), 26, 42);
-    const switchTrackBodyWidth = Math.max(8, switchWidth - switchHeight);
-    const switchRadius = Math.max(10, Math.round(switchHeight / 2));
-    const knobRadius = Phaser.Math.Clamp(Math.round(switchHeight * 0.42), 10, 16);
+    const toggleWidth = Phaser.Math.Clamp(Math.round(panelWidth * 0.18), 52, 86);
+    const toggleHeight = Phaser.Math.Clamp(Math.round(rowHeight * 0.46), 18, 30);
+    const knobRadius = Phaser.Math.Clamp(Math.round(toggleHeight * 0.34), 6, 11);
     const labelX = -panelWidth / 2 + 32;
-    const switchCenterX = panelWidth / 2 - 28 - switchWidth / 2;
+    const toggleCenterX = panelWidth / 2 - 28 - toggleWidth / 2;
+    const trackLeftX = Math.round(toggleCenterX - toggleWidth / 2);
+    const trackRightX = Math.round(toggleCenterX + toggleWidth / 2);
+    const knobInset = Math.max(3, Math.round(toggleHeight * 0.2));
+    const knobLeftX = trackLeftX + knobInset + knobRadius;
+    const knobRightX = trackRightX - knobInset - knobRadius;
 
     for (let i = 0; i < this.settingsRows.length; i++) {
       const row = this.settingsRows[i];
@@ -1184,28 +1181,23 @@ export class GameScene extends Phaser.Scene {
       row.label.setPosition(labelX, y);
       row.label.setFontSize(`${Phaser.Math.Clamp(Math.round(rowHeight * 0.44), 18, 30)}px`);
 
-      row.switchZone.setPosition(switchCenterX, y);
-      row.switchZone.setSize(switchWidth + 22, switchHeight + 16);
-
-      row.switchTrackBody.setPosition(switchCenterX, y);
-      row.switchTrackBody.setSize(switchTrackBodyWidth, switchHeight);
-      row.switchTrackBody.setDisplaySize(switchTrackBodyWidth, switchHeight);
-
-      const leftCapX = Math.round(switchCenterX - switchTrackBodyWidth / 2);
-      const rightCapX = Math.round(switchCenterX + switchTrackBodyWidth / 2);
+      row.toggleZone.setPosition(toggleCenterX, y);
+      row.toggleZone.setSize(
+        Math.max(24, toggleWidth + 12),
+        Math.max(24, toggleHeight + 10),
+      );
       const centerY = Math.round(y);
-      row.switchTrackLeftCap.setPosition(leftCapX, centerY);
-      row.switchTrackLeftCap.setRadius(switchRadius);
-      row.switchTrackRightCap.setPosition(rightCapX, centerY);
-      row.switchTrackRightCap.setRadius(switchRadius);
 
-      row.switchKnobShadow.setY(centerY + 1);
-      row.switchKnobShadow.setRadius(knobRadius);
-      row.switchKnob.setY(centerY);
-      row.switchKnob.setRadius(knobRadius);
-
-      row.switchLeftX = leftCapX;
-      row.switchRightX = rightCapX;
+      row.toggleTrack.setPosition(Math.round(toggleCenterX), centerY);
+      row.toggleTrack.setSize(toggleWidth, toggleHeight);
+      row.toggleTrack.setDisplaySize(toggleWidth, toggleHeight);
+      row.toggleTrack.setStrokeStyle(1, 0xd4af6a, 0.92);
+      row.toggleKnobShadow.setPosition(knobLeftX + 1, centerY + 1);
+      row.toggleKnobShadow.setRadius(knobRadius + 1);
+      row.toggleKnob.setPosition(knobLeftX, centerY);
+      row.toggleKnob.setRadius(knobRadius);
+      row.toggleLeftX = knobLeftX;
+      row.toggleRightX = Math.max(knobLeftX, knobRightX);
     }
     this.refreshSettingsRows(false);
 
