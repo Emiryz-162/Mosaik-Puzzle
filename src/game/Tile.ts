@@ -60,10 +60,18 @@ const MATCH_FLASH_ALPHA = 0.34;
 const REMOVE_DROP_MIN = 2;
 const REMOVE_DURATION_MIN = 140;
 const REMOVE_DURATION_MAX = 180;
+const MATCH_COLLIDE_DURATION_MIN = 95;
+const MATCH_COLLIDE_DURATION_MAX = 150;
+const MATCH_FALL_DURATION_MIN = 360;
+const MATCH_FALL_DURATION_MAX = 520;
+const MATCH_FALL_Y_MULTIPLIER = 3.6;
+const MATCH_FALL_DRIFT_X_MULTIPLIER = 1.45;
+const MATCH_FALL_ROTATE_MIN = 260;
+const MATCH_FALL_ROTATE_MAX = 520;
 
 const WRONG_FLASH_COLOR = 0xf2b5b5;
-const WRONG_FLASH_ALPHA = 0.3;
-const WRONG_BORDER_COLOR = 0xd36a6a;
+const WRONG_TILE_TINT = 0xe3c3c3;
+const WRONG_ICON_TINT = 0xdcb4b4;
 const WRONG_NUDGE_MIN = 2;
 const WRONG_NUDGE_MAX = 3;
 const WRONG_NUDGE_DURATION = 65;
@@ -141,6 +149,7 @@ export class Tile implements ITileData {
   private coveredOverlayVisible: boolean = false;
   private iconVisible: boolean = true;
   private selectedVisualIntensity: number = 0;
+  private wrongVisualIntensity: number = 0;
 
   static getTemplateMetrics(size: number, borderWidth: number = 1): TileTemplateMetrics {
     const faceWidth = Math.max(22, Math.round(size * TILE_FACE_WIDTH_RATIO));
@@ -301,6 +310,7 @@ export class Tile implements ITileData {
     this.selectedVisualTween?.remove();
     this.selectedVisualTween = undefined;
     this.selectedVisualIntensity = 0;
+    this.wrongVisualIntensity = 0;
 
     const visuals = this.getRenderableObjects();
     for (const visual of visuals) {
@@ -447,6 +457,9 @@ export class Tile implements ITileData {
     this.border.setAlpha(0);
     this.wrongShakeTween?.remove();
     this.wrongFlashTween?.remove();
+    this.wrongFlashTween = undefined;
+    this.wrongVisualIntensity = 0;
+    this.applyCoveredTint(this.coveredOverlayVisible);
 
     const nudgeAmount = Phaser.Math.Clamp(
       Math.round(Math.min(this.currentFaceWidth, this.currentFaceHeight) * 0.035),
@@ -464,12 +477,9 @@ export class Tile implements ITileData {
       this.matchFlashOverlay,
       this.wrongFlashOverlay,
       this.frame,
-      this.border,
       this.hitArea,
     ];
 
-    this.border.setAlpha(1);
-    this.border.setStrokeStyle(SELECTED_BORDER_WIDTH, WRONG_BORDER_COLOR, 1);
     this.wrongFlashOverlay.setAlpha(0);
 
     this.wrongShakeTween = this.scene.tweens.add({
@@ -481,21 +491,24 @@ export class Tile implements ITileData {
       ease: 'Sine.easeInOut',
       onComplete: () => {
         this.wrongShakeTween = undefined;
-        if (!this.isRemoved && this.faceBase.active) {
-          this.border.setStrokeStyle(SELECTED_BORDER_WIDTH, COLOR_SELECTED_BORDER, 1);
-        }
       },
     });
 
-    this.wrongFlashTween = this.scene.tweens.add({
-      targets: this.wrongFlashOverlay,
-      alpha: WRONG_FLASH_ALPHA,
+    this.wrongFlashTween = this.scene.tweens.addCounter({
+      from: 0,
+      to: 1,
       yoyo: true,
       repeat: 0,
       duration: Math.min(WRONG_FLASH_DURATION, Math.max(60, Math.round(duration * 0.25))),
       ease: 'Sine.easeInOut',
+      onUpdate: (tween) => {
+        this.wrongVisualIntensity = tween.getValue() ?? 0;
+        this.applyCoveredTint(this.coveredOverlayVisible);
+      },
       onComplete: () => {
         this.wrongFlashTween = undefined;
+        this.wrongVisualIntensity = 0;
+        this.applyCoveredTint(this.coveredOverlayVisible);
         this.wrongFlashOverlay.setAlpha(0);
       },
     });
@@ -511,6 +524,8 @@ export class Tile implements ITileData {
     this.wrongShakeTween = undefined;
     this.wrongFlashTween?.remove();
     this.wrongFlashTween = undefined;
+    this.wrongVisualIntensity = 0;
+    this.applyCoveredTint(this.coveredOverlayVisible);
     this.wrongFlashOverlay.setAlpha(0);
     this.hintPulseTween?.remove();
     this.hintPulseTween = undefined;
@@ -541,6 +556,120 @@ export class Tile implements ITileData {
     });
   }
 
+  playMatchCollisionAndFall(
+    targetX: number,
+    targetY: number,
+    duration: number,
+    onComplete: () => void,
+    onStart?: () => void,
+    onImpact?: () => void,
+  ): void {
+    if (this.isRemoved || this.isRemoving || !this.faceBase.active) {
+      onComplete();
+      return;
+    }
+
+    this.isRemoving = true;
+    this.wrongShakeTween?.remove();
+    this.wrongShakeTween = undefined;
+    this.wrongFlashTween?.remove();
+    this.wrongFlashTween = undefined;
+    this.wrongVisualIntensity = 0;
+    this.applyCoveredTint(this.coveredOverlayVisible);
+    this.wrongFlashOverlay.setAlpha(0);
+    this.hintPulseTween?.remove();
+    this.hintPulseTween = undefined;
+    this.matchConfirmTween?.remove();
+    this.matchConfirmTween = undefined;
+    this.whitePlateTween?.remove();
+    this.whitePlateTween = undefined;
+    this.spriteFadeTween?.remove();
+    this.spriteFadeTween = undefined;
+    this.selectedVisualTween?.remove();
+    this.selectedVisualTween = undefined;
+    this.hitArea.disableInteractive();
+    this.border.setAlpha(0);
+    this.matchFlashOverlay.setAlpha(0);
+    onStart?.();
+
+    const collideDuration = Phaser.Math.Clamp(
+      Math.round(duration * 1.35),
+      MATCH_COLLIDE_DURATION_MIN,
+      MATCH_COLLIDE_DURATION_MAX,
+    );
+    const fallDuration = Phaser.Math.Clamp(
+      Math.round(MATCH_ANIM_DURATION * 1.35),
+      MATCH_FALL_DURATION_MIN,
+      MATCH_FALL_DURATION_MAX,
+    );
+    const driftX = Phaser.Math.Between(
+      -Math.round(this.currentFaceWidth * MATCH_FALL_DRIFT_X_MULTIPLIER),
+      Math.round(this.currentFaceWidth * MATCH_FALL_DRIFT_X_MULTIPLIER),
+    );
+    const fallY = Math.round(
+      this.currentFaceHeight * MATCH_FALL_Y_MULTIPLIER
+      + Phaser.Math.Between(this.currentBottomThickness * 4, this.currentBottomThickness * 8),
+    );
+    const spinSign = Phaser.Math.Between(0, 1) === 0 ? -1 : 1;
+    const spinAngle = spinSign * Phaser.Math.Between(MATCH_FALL_ROTATE_MIN, MATCH_FALL_ROTATE_MAX);
+    const deltaX = targetX - this.currentTopX;
+    const deltaY = targetY - this.currentTopY;
+    // Do not move dark layer shadow with collision movement; it reads as a black streak.
+    this.layerShadow.setAlpha(0);
+
+    const transformTargets = [
+      this.tileShell,
+      this.sprite,
+      this.whitePlate,
+      this.matchFlashOverlay,
+      this.wrongFlashOverlay,
+      this.border,
+      this.hitArea,
+    ];
+    const initialStates = transformTargets.map((target) => ({
+      target,
+      x: target.x,
+      y: target.y,
+      angle: target.angle,
+      alpha: target.alpha,
+      visible: target.visible,
+    }));
+
+    this.scene.tweens.add({
+      targets: transformTargets,
+      x: `+=${deltaX}`,
+      y: `+=${deltaY}`,
+      duration: collideDuration,
+      ease: 'Cubic.easeIn',
+      onComplete: () => {
+        onImpact?.();
+        this.scene.tweens.add({
+          targets: transformTargets,
+          x: `+=${driftX}`,
+          y: `+=${fallY}`,
+          angle: `+=${spinAngle}`,
+          alpha: 0,
+          duration: fallDuration,
+          ease: 'Cubic.easeIn',
+          onComplete: () => {
+            for (const state of initialStates) {
+              state.target.x = state.x;
+              state.target.y = state.y;
+              state.target.angle = state.angle;
+              state.target.alpha = 0;
+              state.target.visible = false;
+            }
+            this.layerShadow.setVisible(false);
+            this.hitArea.setVisible(false);
+            this.isRemoving = false;
+            this.isRemoved = true;
+            onComplete();
+          },
+        });
+      },
+    });
+  }
+
   playRemoveAnim(onComplete: () => void, onStart?: () => void): void {
     if (this.isRemoved || this.isRemoving || !this.faceBase.active) {
       onComplete();
@@ -552,6 +681,8 @@ export class Tile implements ITileData {
     this.wrongShakeTween = undefined;
     this.wrongFlashTween?.remove();
     this.wrongFlashTween = undefined;
+    this.wrongVisualIntensity = 0;
+    this.applyCoveredTint(this.coveredOverlayVisible);
     this.wrongFlashOverlay.setAlpha(0);
     this.hintPulseTween?.remove();
     this.hintPulseTween = undefined;
@@ -948,8 +1079,10 @@ export class Tile implements ITileData {
   private applyCoveredTint(covered: boolean): void {
     const baseTileTint = covered ? COVERED_TILE_TINT : 0xffffff;
     const baseIconTint = covered ? COVERED_ICON_TINT : 0xffffff;
-    const tileTint = this.blendTint(baseTileTint, SELECTED_TILE_TINT, this.selectedVisualIntensity);
-    const iconTint = this.blendTint(baseIconTint, SELECTED_ICON_TINT, this.selectedVisualIntensity);
+    const selectedTileTint = this.blendTint(baseTileTint, SELECTED_TILE_TINT, this.selectedVisualIntensity);
+    const selectedIconTint = this.blendTint(baseIconTint, SELECTED_ICON_TINT, this.selectedVisualIntensity);
+    const tileTint = this.blendTint(selectedTileTint, WRONG_TILE_TINT, this.wrongVisualIntensity);
+    const iconTint = this.blendTint(selectedIconTint, WRONG_ICON_TINT, this.wrongVisualIntensity);
     this.applyTintValue(this.tileShell, tileTint);
     this.applyTintValue(this.sprite, iconTint);
 

@@ -9,6 +9,7 @@ Place all files in:
 Required files:
 - `tile_select.ogg` — tile tap/select (short, soft click)
 - `pair_match.ogg` — successful pair match
+- `pair_collision_impact.ogg` — tile collision impact at match hit moment
 - `pair_mismatch.ogg` — invalid pair/shake
 - `layer_uncover.ogg` — tile becomes playable after upper layer clears
 - `board_rotate_whoosh.ogg` — board rotation transition

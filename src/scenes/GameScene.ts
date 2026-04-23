@@ -94,6 +94,7 @@ const SFX_ASSETS = {
   tileSelect: { key: 'sfx_tile_select', path: '/assets/audio/sfx/tile_select.ogg', volume: 0.34 },
   pairMatch: { key: 'sfx_pair_match', path: '/assets/audio/sfx/pair_match.ogg', volume: 0.46 },
   pairMismatch: { key: 'sfx_pair_mismatch', path: '/assets/audio/sfx/pair_mismatch.ogg', volume: 0.42 },
+  pairCollisionImpact: { key: 'sfx_pair_collision_impact', path: '/assets/audio/sfx/pair_collision_impact.ogg', volume: 0.62 },
   layerUncover: { key: 'sfx_layer_uncover', path: '/assets/audio/sfx/layer_uncover.ogg', volume: 0.4 },
   boardRotate: { key: 'sfx_board_rotate', path: '/assets/audio/sfx/board_rotate_whoosh.ogg', volume: 0.5 },
   hintReveal: { key: 'sfx_hint_reveal', path: '/assets/audio/sfx/hint_reveal.ogg', volume: 0.38 },
@@ -367,6 +368,7 @@ export class GameScene extends Phaser.Scene {
     this.events.on('undo:applied', this.handleUndoApplied, this);
     this.events.on('tile:selected', this.handleTileSelected, this);
     this.events.on('pair:match', this.handlePairMatch, this);
+    this.events.on('pair:impact', this.handlePairImpact, this);
     this.events.on('pair:mismatch', this.handlePairMismatch, this);
     this.events.on('layer:uncover', this.handleLayerUncover, this);
     this.syncUndoButtonState();
@@ -397,6 +399,11 @@ export class GameScene extends Phaser.Scene {
   private handlePairMatch(): void {
     this.playSfx(SFX_ASSETS.pairMatch);
     this.triggerHaptic('medium');
+  }
+
+  private handlePairImpact(): void {
+    this.playSfx(SFX_ASSETS.pairCollisionImpact);
+    this.triggerHaptic('heavy');
   }
 
   private handlePairMismatch(): void {
@@ -735,6 +742,7 @@ export class GameScene extends Phaser.Scene {
     this.events.off('undo:applied', this.handleUndoApplied, this);
     this.events.off('tile:selected', this.handleTileSelected, this);
     this.events.off('pair:match', this.handlePairMatch, this);
+    this.events.off('pair:impact', this.handlePairImpact, this);
     this.events.off('pair:mismatch', this.handlePairMismatch, this);
     this.events.off('layer:uncover', this.handleLayerUncover, this);
     this.rotationTelegraphTimer?.remove(false);

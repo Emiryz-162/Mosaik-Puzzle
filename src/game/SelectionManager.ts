@@ -61,51 +61,52 @@ export class SelectionManager {
     // 1. Find tiles that will be revealed before removing a & b
     const revealCandidates = this.board.getRevealCandidates(a, b);
     const revealCandidateIds = revealCandidates.map(tile => tile.id);
+    const impactX = (a.worldX + b.worldX) / 2;
+    const impactY = (a.worldY + b.worldY) / 2;
 
-    // 2. Match confirm pop
-    let confirmedCount = 0;
-    const onConfirmDone = () => {
-      confirmedCount++;
-      if (confirmedCount < 2) return;
+    // 2. Collide and fall remove animation
+    let removedCount = 0;
+    const onTileRemoved = () => {
+      removedCount++;
+      if (removedCount < 2) return;
 
-      // 3. Remove matched tiles
-      let removedCount = 0;
-      const onTileRemoved = () => {
-        removedCount++;
-        if (removedCount < 2) return;
+      this.board.refreshAccessibility();
+      this.recordMove('match', a, b, [a.id, b.id], revealCandidateIds);
+      if (revealCandidates.length > 0) {
+        this.scene.events.emit('layer:uncover', revealCandidates.length);
+      }
 
-        this.board.refreshAccessibility();
-        this.recordMove('match', a, b, [a.id, b.id], revealCandidateIds);
-        if (revealCandidates.length > 0) {
-          this.scene.events.emit('layer:uncover', revealCandidates.length);
-        }
+      if (this.board.isCleared()) {
+        this.state = GameState.IDLE;
+        this.selected = [];
+        this.scene.events.emit('board:cleared');
+        return;
+      }
 
-        if (this.board.isCleared()) {
-          this.state = GameState.IDLE;
-          this.selected = [];
-          this.scene.events.emit('board:cleared');
-          return;
-        }
-
-        // 4. Memory reveal flash
-        this.state = GameState.REVEALING;
-        this.board.revealTemporarily(revealCandidates, () => {
-          this.state = GameState.IDLE;
-          this.selected = [];
-          this.scene.events.emit('match:complete');
-        });
-      };
-
-      const onTileRemoveStart = () => {
-        this.board.refreshExposedFaces();
-      };
-
-      a.playRemoveAnim(onTileRemoved, onTileRemoveStart);
-      b.playRemoveAnim(onTileRemoved, onTileRemoveStart);
+      // 3. Memory reveal flash
+      this.state = GameState.REVEALING;
+      this.board.revealTemporarily(revealCandidates, () => {
+        this.state = GameState.IDLE;
+        this.selected = [];
+        this.scene.events.emit('match:complete');
+      });
     };
 
-    a.playMatchConfirmPop(MATCH_CONFIRM_DURATION, onConfirmDone);
-    b.playMatchConfirmPop(MATCH_CONFIRM_DURATION, onConfirmDone);
+    const onTileRemoveStart = () => {
+      this.board.refreshExposedFaces();
+    };
+
+    a.playMatchCollisionAndFall(
+      impactX,
+      impactY,
+      MATCH_CONFIRM_DURATION,
+      onTileRemoved,
+      onTileRemoveStart,
+      () => {
+        this.scene.events.emit('pair:impact', a.id, b.id);
+      },
+    );
+    b.playMatchCollisionAndFall(impactX, impactY, MATCH_CONFIRM_DURATION, onTileRemoved, onTileRemoveStart);
   }
 
   private handleNoMatch(a: Tile, b: Tile): void {
