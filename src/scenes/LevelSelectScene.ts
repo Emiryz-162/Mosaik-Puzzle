@@ -3,6 +3,7 @@ import { MAIN_MENU_BACKGROUND_FILENAME } from '../config';
 import { DEFAULT_LEVEL_ID, getLevelById, listLevels } from '../levels/catalog';
 import type { LevelDefinition } from '../levels/types';
 import { getAllLevelProgress, type LevelProgress } from '../progress/levelProgress';
+import { readAppSettings } from '../settings/appSettings';
 
 type LevelSelectStartData = {
   levelId?: string;
@@ -13,6 +14,8 @@ interface UiMetrics {
   safeTopMinPx: number;
 }
 
+type HapticPattern = 'light' | 'medium' | 'heavy' | 'success' | 'error';
+
 const getUiMetrics = (): UiMetrics => {
   const isCoarse = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
   const narrowViewport = typeof window !== 'undefined' && window.innerWidth <= 820;
@@ -20,7 +23,7 @@ const getUiMetrics = (): UiMetrics => {
 
   return {
     isMobile,
-    safeTopMinPx: isMobile ? 84 : 40,
+    safeTopMinPx: isMobile ? 120 : 45,
   };
 };
 
@@ -81,6 +84,7 @@ export class LevelSelectScene extends Phaser.Scene {
   private levelButtons: HTMLButtonElement[] = [];
   private playButton: HTMLButtonElement | null = null;
   private isTransitioning = false;
+  private hapticEnabled = true;
 
   constructor() {
     super({ key: 'LevelSelectScene' });
@@ -98,6 +102,7 @@ export class LevelSelectScene extends Phaser.Scene {
   create(data?: LevelSelectStartData): void {
     this.cameras.main.roundPixels = false;
     this.isTransitioning = false;
+    this.hapticEnabled = readAppSettings().haptic;
     this.theme = buildLevelTheme();
     this.levels = listLevels();
     this.progressByLevelId = getAllLevelProgress();
@@ -634,6 +639,7 @@ export class LevelSelectScene extends Phaser.Scene {
       return;
     }
 
+    this.triggerHaptic('light');
     this.selectedLevelIndex = levelId - 1;
     this.renderSections();
   }
@@ -643,11 +649,13 @@ export class LevelSelectScene extends Phaser.Scene {
     if (!level) {
       return;
     }
+    this.triggerHaptic('medium');
     this.transitionTo('GameScene', { levelId: level.id });
   }
 
   private goBackToMenu(): void {
     const level = this.levels[this.selectedLevelIndex];
+    this.triggerHaptic('light');
     this.transitionTo('MainMenuScene', { levelId: level?.id ?? DEFAULT_LEVEL_ID });
   }
 
@@ -741,4 +749,15 @@ export class LevelSelectScene extends Phaser.Scene {
       this.startSelectedLevel();
     }
   };
+
+  private triggerHaptic(type: HapticPattern): void {
+    if (!this.hapticEnabled) return;
+    const trigger = (window as unknown as { triggerHaptic?: (pattern: HapticPattern) => void }).triggerHaptic;
+    if (typeof trigger !== 'function') return;
+    try {
+      trigger(type);
+    } catch {
+      // Keep navigation resilient when host bridge is unavailable.
+    }
+  }
 }

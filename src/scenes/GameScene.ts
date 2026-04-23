@@ -15,11 +15,17 @@ import { GameState } from '../types';
 import { DEFAULT_LEVEL_ID, listLevels } from '../levels/catalog';
 import type { LevelDefinition } from '../levels/types';
 import { recordLevelCompletion } from '../progress/levelProgress';
-
-type SettingKey = 'music' | 'sfx' | 'haptic';
+import {
+  APP_SETTING_ITEMS,
+  DEFAULT_APP_SETTINGS,
+  persistAppSettings,
+  readAppSettings,
+  type AppSettingKey,
+  type AppSettings,
+} from '../settings/appSettings';
 
 type SettingsRowUI = {
-  key: SettingKey;
+  key: AppSettingKey;
   rowBg: Phaser.GameObjects.Rectangle;
   label: Phaser.GameObjects.Text;
   toggleZone: Phaser.GameObjects.Zone;
@@ -30,14 +36,58 @@ type SettingsRowUI = {
   toggleRightX: number;
 };
 
+type HudIconButtonUI = {
+  ring: Phaser.GameObjects.Arc;
+  bg: Phaser.GameObjects.Arc;
+  icon: Phaser.GameObjects.Image;
+  hitZone: Phaser.GameObjects.Zone;
+  enabledFill: number;
+  enabledStroke: number;
+  disabledFill: number;
+  disabledStroke: number;
+  iconEnabledAlpha: number;
+  iconDisabledAlpha: number;
+  frameless: boolean;
+  enabled: boolean;
+};
+
 type ActionButtonUI = {
   bg: Phaser.GameObjects.Rectangle;
   text: Phaser.GameObjects.Text;
 };
 
+type GameTheme = {
+  fonts: {
+    display: string;
+    ui: string;
+    brush: string;
+  };
+  colors: {
+    ink900: number;
+    ink700: number;
+    lacquer: number;
+    paper: number;
+    paperDeep: number;
+    vermillion: number;
+    gold: number;
+    jade: number;
+    indigo: number;
+    sakura: number;
+  };
+  text: {
+    light: string;
+    muted: string;
+    deep: string;
+    warm: string;
+    accent: string;
+  };
+};
+
 type GameSceneStartData = {
   levelId?: string;
 };
+
+type HapticPattern = 'light' | 'medium' | 'heavy' | 'success' | 'error';
 
 const SFX_ASSETS = {
   tileSelect: { key: 'sfx_tile_select', path: '/assets/audio/sfx/tile_select.ogg', volume: 0.34 },
@@ -50,30 +100,94 @@ const SFX_ASSETS = {
   puzzleComplete: { key: 'sfx_puzzle_complete', path: '/assets/audio/sfx/puzzle_complete.ogg', volume: 0.5 },
 } as const;
 
+const readCssVar = (name: string, fallback: string): string => {
+  if (typeof window === 'undefined') return fallback;
+  const value = window.getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return value || fallback;
+};
+
+const cssHexToNumber = (value: string, fallback: number): number => {
+  const normalized = value.trim().replace('#', '');
+  if (!/^[\da-fA-F]{6}$/.test(normalized)) return fallback;
+  return parseInt(normalized, 16);
+};
+
+const buildGameTheme = (): GameTheme => {
+  const displayFont = readCssVar(
+    '--jp-font-display',
+    '"Yu Mincho", "Hiragino Mincho ProN", "MS Mincho", "Noto Serif JP", serif',
+  );
+  const uiFont = readCssVar(
+    '--jp-font-ui',
+    '"Yu Gothic UI", "Hiragino Kaku Gothic ProN", "Meiryo", "Noto Sans JP", sans-serif',
+  );
+  const brushFont = readCssVar(
+    '--jp-font-brush',
+    '"Hiragino Mincho ProN", "Yu Mincho", "MS Mincho", "Noto Serif JP", serif',
+  );
+
+  return {
+    fonts: {
+      display: displayFont,
+      ui: uiFont,
+      brush: brushFont,
+    },
+    colors: {
+      ink900: cssHexToNumber(readCssVar('--jp-color-ink-900', '#130d0c'), 0x130d0c),
+      ink700: cssHexToNumber(readCssVar('--jp-color-ink-700', '#2a1b18'), 0x2a1b18),
+      lacquer: cssHexToNumber(readCssVar('--jp-color-lacquer', '#462521'), 0x462521),
+      paper: cssHexToNumber(readCssVar('--jp-color-paper', '#f3e7d2'), 0xf3e7d2),
+      paperDeep: cssHexToNumber(readCssVar('--jp-color-paper-deep', '#dbc8ac'), 0xdbc8ac),
+      vermillion: cssHexToNumber(readCssVar('--jp-color-vermillion', '#9f2f1f'), 0x9f2f1f),
+      gold: cssHexToNumber(readCssVar('--jp-color-gold', '#d8b476'), 0xd8b476),
+      jade: cssHexToNumber(readCssVar('--jp-color-jade', '#3d6f63'), 0x3d6f63),
+      indigo: cssHexToNumber(readCssVar('--jp-color-indigo', '#23384e'), 0x23384e),
+      sakura: cssHexToNumber(readCssVar('--jp-color-sakura', '#d8a2a7'), 0xd8a2a7),
+    },
+    text: {
+      light: readCssVar('--jp-text-light', '#f9f1e6'),
+      muted: readCssVar('--jp-text-muted', '#d8c6a8'),
+      deep: readCssVar('--jp-text-deep', '#352015'),
+      warm: readCssVar('--jp-text-warm', '#f2dcb7'),
+      accent: readCssVar('--jp-text-accent', '#f3e3c5'),
+    },
+  };
+};
+
 export class GameScene extends Phaser.Scene {
+  private static readonly HUD_ICON_BACK_KEY = 'game_hud_back_icon';
+  private static readonly HUD_ICON_HINT_KEY = 'game_hud_hint_icon';
+  private static readonly HUD_ICON_UNDO_KEY = 'game_hud_undo_icon';
+  private static readonly HUD_ICON_SETTINGS_KEY = 'game_hud_settings_icon';
+  private static readonly SETTINGS_CLOSE_ICON_KEY = 'game_settings_close_icon';
+
+  private theme!: GameTheme;
   private board!: Board;
   private selectionManager!: SelectionManager;
   private availableLevels: LevelDefinition[] = [];
   private activeLevel!: LevelDefinition;
   private activeLevelIndex: number = 0;
   private background!: Phaser.GameObjects.Image;
+  private hudStatsShadow!: Phaser.GameObjects.Rectangle;
+  private hudStatsBg!: Phaser.GameObjects.Rectangle;
+  private hudStatsBorder!: Phaser.GameObjects.Rectangle;
+  private hudStatsGlaze!: Phaser.GameObjects.Rectangle;
   private moveCount: number = 0;
   private moveText!: Phaser.GameObjects.Text;
   private levelText!: Phaser.GameObjects.Text;
   private rotationCompass!: Phaser.GameObjects.Container;
   private rotationCompassNeedle!: Phaser.GameObjects.Rectangle;
-  private hintButtonBg!: Phaser.GameObjects.Rectangle;
-  private hintButtonText!: Phaser.GameObjects.Text;
-  private undoButtonBg!: Phaser.GameObjects.Rectangle;
-  private undoButtonText!: Phaser.GameObjects.Text;
-  private settingsButtonBg!: Phaser.GameObjects.Rectangle;
-  private settingsButtonText!: Phaser.GameObjects.Text;
+  private backButton!: HudIconButtonUI;
+  private hintButton!: HudIconButtonUI;
+  private undoButton!: HudIconButtonUI;
+  private settingsButton!: HudIconButtonUI;
   private settingsOverlay!: Phaser.GameObjects.Rectangle;
   private settingsPanel!: Phaser.GameObjects.Container;
   private settingsPanelBg!: Phaser.GameObjects.Rectangle;
   private settingsTitle!: Phaser.GameObjects.Text;
-  private settingsCloseBg!: Phaser.GameObjects.Rectangle;
-  private settingsCloseText!: Phaser.GameObjects.Text;
+  private settingsCloseRing!: Phaser.GameObjects.Arc;
+  private settingsCloseBg!: Phaser.GameObjects.Arc;
+  private settingsCloseIcon!: Phaser.GameObjects.Image;
   private settingsRows: SettingsRowUI[] = [];
   private settingsOpen: boolean = false;
   private stalemateOpen: boolean = false;
@@ -91,7 +205,7 @@ export class GameScene extends Phaser.Scene {
   private levelCompletePanelBg!: Phaser.GameObjects.Rectangle;
   private levelCompleteTitle!: Phaser.GameObjects.Text;
   private levelCompleteMovesText!: Phaser.GameObjects.Text;
-  private levelCompleteBestText!: Phaser.GameObjects.Text;
+  private levelCompleteScoreText!: Phaser.GameObjects.Text;
   private levelCompleteNextButton!: ActionButtonUI;
   private levelCompleteReplayButton!: ActionButtonUI;
   private levelCompleteMenuButton!: ActionButtonUI;
@@ -103,11 +217,7 @@ export class GameScene extends Phaser.Scene {
   private rotationTelegraphTimer?: Phaser.Time.TimerEvent;
   private preloadLevelId: string = DEFAULT_LEVEL_ID;
   private preloadThemeBackgroundKey: string = `theme_background_${TILE_THEME_SEQUENCE[0].folder}`;
-  private settingsState: Record<SettingKey, boolean> = {
-    music: true,
-    sfx: true,
-    haptic: true,
-  };
+  private settingsState: AppSettings = { ...DEFAULT_APP_SETTINGS };
 
   constructor() {
     super({ key: 'GameScene' });
@@ -140,6 +250,22 @@ export class GameScene extends Phaser.Scene {
       );
     }
 
+    if (!this.textures.exists(GameScene.HUD_ICON_BACK_KEY)) {
+      this.load.image(GameScene.HUD_ICON_BACK_KEY, '/assets/icons/back.svg');
+    }
+    if (!this.textures.exists(GameScene.HUD_ICON_HINT_KEY)) {
+      this.load.image(GameScene.HUD_ICON_HINT_KEY, '/assets/icons/game-hint.svg');
+    }
+    if (!this.textures.exists(GameScene.HUD_ICON_UNDO_KEY)) {
+      this.load.image(GameScene.HUD_ICON_UNDO_KEY, '/assets/icons/game_undo.svg');
+    }
+    if (!this.textures.exists(GameScene.HUD_ICON_SETTINGS_KEY)) {
+      this.load.image(GameScene.HUD_ICON_SETTINGS_KEY, '/assets/icons/settings.svg');
+    }
+    if (!this.textures.exists(GameScene.SETTINGS_CLOSE_ICON_KEY)) {
+      this.load.image(GameScene.SETTINGS_CLOSE_ICON_KEY, '/assets/icons/close.svg');
+    }
+
     this.preloadSfxAssets();
   }
 
@@ -164,9 +290,38 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
+  private triggerHaptic(type: HapticPattern): void {
+    if (!this.settingsState.haptic) return;
+    const trigger = (window as unknown as { triggerHaptic?: (pattern: HapticPattern) => void }).triggerHaptic;
+    if (typeof trigger !== 'function') return;
+    try {
+      trigger(type);
+    } catch {
+      // Keep gameplay resilient when host bridge is unavailable.
+    }
+  }
+
+  private computeCompletionScore(): number {
+    const levelBase = (this.activeLevelIndex + 1) * 1000;
+    const efficiencyBonus = Math.max(0, 1200 - this.moveCount * 12);
+    return levelBase + efficiencyBonus;
+  }
+
+  private submitFinalScore(score: number): void {
+    const submitScore = (window as unknown as { submitScore?: (value: number) => void }).submitScore;
+    if (typeof submitScore !== 'function') return;
+    try {
+      submitScore(Math.max(0, Math.round(score)));
+    } catch {
+      // Ignore bridge errors so game flow never breaks.
+    }
+  }
+
   create(data?: GameSceneStartData): void {
     (window as any).gameScene = this;
     this.cameras.main.roundPixels = true;
+    this.theme = buildGameTheme();
+    this.settingsState = readAppSettings();
     this.moveCount = 0;
     this.settingsOpen = false;
     this.stalemateOpen = false;
@@ -232,18 +387,22 @@ export class GameScene extends Phaser.Scene {
 
   private handleTileSelected(): void {
     this.playSfx(SFX_ASSETS.tileSelect);
+    this.triggerHaptic('light');
   }
 
   private handlePairMatch(): void {
     this.playSfx(SFX_ASSETS.pairMatch);
+    this.triggerHaptic('medium');
   }
 
   private handlePairMismatch(): void {
     this.playSfx(SFX_ASSETS.pairMismatch);
+    this.triggerHaptic('error');
   }
 
   private handleLayerUncover(): void {
     this.playSfx(SFX_ASSETS.layerUncover);
+    this.triggerHaptic('medium');
   }
 
   private handleBoardCleared(): void {
@@ -255,8 +414,11 @@ export class GameScene extends Phaser.Scene {
     this.syncUndoButtonState();
     this.syncHintButtonState();
     this.playSfx(SFX_ASSETS.puzzleComplete);
-    const completion = recordLevelCompletion(this.activeLevel.id, this.moveCount);
-    this.showLevelCompleteOverlay(completion.bestMoves);
+    this.triggerHaptic('success');
+    recordLevelCompletion(this.activeLevel.id);
+    const submittedScore = this.computeCompletionScore();
+    this.submitFinalScore(submittedScore);
+    this.showLevelCompleteOverlay(submittedScore);
   }
 
   private isStalemate(): boolean {
@@ -286,6 +448,7 @@ export class GameScene extends Phaser.Scene {
     this.refreshStalemateButtons();
     this.syncUndoButtonState();
     this.syncHintButtonState();
+    this.triggerHaptic('error');
     this.tweens.killTweensOf([this.stalemateOverlay, this.stalematePanel]);
 
     this.stalemateOverlay.setVisible(true).setAlpha(0);
@@ -380,6 +543,7 @@ export class GameScene extends Phaser.Scene {
 
     this.playRotationTelegraph(() => {
       this.playSfx(SFX_ASSETS.boardRotate);
+      this.triggerHaptic('heavy');
       const started = this.board.rotateLayoutByHalfTurn(ROTATION_ANIM_DURATION, () => {
         this.rotationInProgress = false;
         this.input.enabled = !this.hintInProgress;
@@ -401,27 +565,6 @@ export class GameScene extends Phaser.Scene {
   private playRotationTelegraph(onComplete: () => void): void {
     this.rotationTelegraphTimer?.remove(false);
     this.rotationTelegraphTimer = undefined;
-    this.tweens.killTweensOf([this.rotationCompass, this.rotationCompassNeedle]);
-
-    this.rotationCompass.setScale(1);
-    this.rotationCompass.setAlpha(0.92);
-    this.rotationCompassNeedle.setAngle(0);
-
-    this.tweens.add({
-      targets: this.rotationCompass,
-      scaleX: 1.24,
-      scaleY: 1.24,
-      yoyo: true,
-      repeat: 1,
-      duration: Math.round(ROTATION_TELEGRAPH_DURATION / 2),
-      ease: 'Sine.easeInOut',
-    });
-    this.tweens.add({
-      targets: this.rotationCompassNeedle,
-      angle: 180,
-      duration: ROTATION_TELEGRAPH_DURATION,
-      ease: 'Sine.easeInOut',
-    });
 
     this.rotationTelegraphTimer = this.time.delayedCall(ROTATION_TELEGRAPH_DURATION, () => {
       this.rotationTelegraphTimer = undefined;
@@ -433,24 +576,22 @@ export class GameScene extends Phaser.Scene {
     this.restartWithLevel(this.activeLevel.id);
   }
 
+  private handleBackPressed(): void {
+    this.scene.start('MainMenuScene', { levelId: this.activeLevel.id });
+  }
+
   private handleStalemateUndoPressed(): void {
     this.handleUndoPressed();
   }
 
   private handleStalemateExitPressed(): void {
-    this.scene.start('MainMenuScene', { levelId: this.activeLevel.id });
+    this.handleBackPressed();
   }
 
-  private showLevelCompleteOverlay(bestMoves: number | null): void {
+  private showLevelCompleteOverlay(submittedScore: number): void {
     this.levelCompleteOpen = true;
     this.levelCompleteMovesText.setText(`Moves: ${this.moveCount}`);
-    this.levelCompleteBestText.setText(
-      bestMoves == null
-        ? 'Best: -'
-        : bestMoves === this.moveCount
-          ? `Best: ${bestMoves} (New Best)`
-          : `Best: ${bestMoves}`,
-    );
+    this.levelCompleteScoreText.setText(`Score: ${submittedScore}`);
 
     const hasNextLevel = this.activeLevelIndex < this.availableLevels.length - 1;
     this.setActionButtonEnabled(this.levelCompleteNextButton, hasNextLevel);
@@ -490,7 +631,7 @@ export class GameScene extends Phaser.Scene {
 
   private handleLevelCompleteMenuPressed(): void {
     if (!this.levelCompleteOpen) return;
-    this.scene.start('MainMenuScene', { levelId: this.activeLevel.id });
+    this.handleBackPressed();
   }
 
   private restartWithLevel(levelId: string): void {
@@ -526,6 +667,7 @@ export class GameScene extends Phaser.Scene {
     this.syncHintButtonState();
     this.syncUndoButtonState();
     this.playSfx(SFX_ASSETS.hintReveal);
+    this.triggerHaptic('medium');
 
     const [first, second] = hintPair;
     first.playHintPulse(HINT_REVEAL_DURATION);
@@ -551,6 +693,7 @@ export class GameScene extends Phaser.Scene {
 
     this.hideStalemateOverlay();
     this.playSfx(SFX_ASSETS.undoRewind);
+    this.triggerHaptic('light');
     this.selectionManager.undoLastMove();
   }
 
@@ -569,42 +712,12 @@ export class GameScene extends Phaser.Scene {
       !this.hintInProgress &&
       !this.rotationInProgress &&
       (this.selectionManager?.canUndo() ?? false);
-    if (canUndo) {
-      this.undoButtonBg.setFillStyle(0x243963, 0.95);
-      this.undoButtonBg.setStrokeStyle(2, 0x0d1328, 1);
-      this.undoButtonBg.setAlpha(1);
-      this.undoButtonText.setAlpha(1);
-      this.undoButtonBg.setInteractive({ useHandCursor: true });
-      this.undoButtonText.setInteractive({ useHandCursor: true });
-      return;
-    }
-
-    this.undoButtonBg.setFillStyle(0x2c3342, 0.82);
-    this.undoButtonBg.setStrokeStyle(2, 0x101729, 1);
-    this.undoButtonBg.setAlpha(0.94);
-    this.undoButtonText.setAlpha(0.56);
-    this.undoButtonBg.disableInteractive();
-    this.undoButtonText.disableInteractive();
+    this.setHudIconButtonEnabled(this.undoButton, canUndo);
   }
 
   private syncHintButtonState(): void {
     const canHint = !this.stalemateOpen && !this.levelCompleteOpen && this.canUseHint();
-    if (canHint) {
-      this.hintButtonBg.setFillStyle(0x2a5f3a, 0.95);
-      this.hintButtonBg.setStrokeStyle(2, 0x102615, 1);
-      this.hintButtonBg.setAlpha(1);
-      this.hintButtonText.setAlpha(1);
-      this.hintButtonBg.setInteractive({ useHandCursor: true });
-      this.hintButtonText.setInteractive({ useHandCursor: true });
-      return;
-    }
-
-    this.hintButtonBg.setFillStyle(0x3a453e, 0.82);
-    this.hintButtonBg.setStrokeStyle(2, 0x1a221d, 1);
-    this.hintButtonBg.setAlpha(0.94);
-    this.hintButtonText.setAlpha(0.56);
-    this.hintButtonBg.disableInteractive();
-    this.hintButtonText.disableInteractive();
+    this.setHudIconButtonEnabled(this.hintButton, canHint);
   }
 
   private handleShutdown(): void {
@@ -625,6 +738,21 @@ export class GameScene extends Phaser.Scene {
     this.tweens.killTweensOf([
       this.rotationCompass,
       this.rotationCompassNeedle,
+      this.backButton.bg,
+      this.backButton.ring,
+      this.backButton.icon,
+      this.settingsButton.bg,
+      this.settingsButton.ring,
+      this.settingsButton.icon,
+      this.undoButton.bg,
+      this.undoButton.ring,
+      this.undoButton.icon,
+      this.hintButton.bg,
+      this.hintButton.ring,
+      this.hintButton.icon,
+      this.settingsCloseBg,
+      this.settingsCloseRing,
+      this.settingsCloseIcon,
       this.stalemateOverlay,
       this.stalematePanel,
       this.levelCompleteOverlay,
@@ -639,70 +767,92 @@ export class GameScene extends Phaser.Scene {
   }
 
   private createUiLayer(): void {
-    this.moveText = this.add.text(0, 0, 'Moves: 0', {
-      fontFamily: 'monospace',
-      fontSize: '28px',
+    this.hudStatsShadow = this.add.rectangle(0, 0, 320, 110, this.theme.colors.ink900, 0.24)
+      .setDepth(296);
+    this.hudStatsBg = this.add.rectangle(0, 0, 312, 102, this.theme.colors.ink700, 0.92)
+      .setDepth(297);
+    this.hudStatsBorder = this.add.rectangle(0, 0, 312, 102, this.theme.colors.ink700, 0)
+      .setDepth(298)
+      .setStrokeStyle(2, this.theme.colors.gold, 0.9);
+    this.hudStatsGlaze = this.add.rectangle(0, 0, 10, 10, 0, 0)
+      .setDepth(299)
+      .setVisible(false);
+
+    this.moveText = this.add.text(0, 0, '0', {
+      fontFamily: this.theme.fonts.ui,
+      fontSize: '30px',
       fontStyle: 'bold',
-      color: '#f0f4ff',
-      stroke: '#0d1328',
-      strokeThickness: 5,
-    }).setOrigin(0.5, 0).setDepth(300);
+      color: this.theme.text.light,
+      stroke: '#130d0c',
+      strokeThickness: 4,
+    }).setOrigin(0.5).setDepth(300);
 
     this.levelText = this.add.text(0, 0, '', {
-      fontFamily: 'monospace',
+      fontFamily: this.theme.fonts.ui,
       fontSize: '18px',
-      color: '#e7efff',
-      stroke: '#0d1328',
-      strokeThickness: 3,
-    }).setOrigin(0.5, 0).setDepth(300);
+      color: this.theme.text.muted,
+      stroke: '#130d0c',
+      strokeThickness: 2,
+    }).setOrigin(0.5, 0).setDepth(300).setVisible(false);
 
-    const compassOuter = this.add.circle(0, 0, 15, 0x1a2b4e, 0.92)
-      .setStrokeStyle(2, 0xe7efff, 0.9);
-    const compassInner = this.add.circle(0, 0, 3, 0xf3f6ff, 0.95);
-    this.rotationCompassNeedle = this.add.rectangle(0, -2, 3, 14, 0xffd27a, 1)
+    const compassOuter = this.add.circle(0, 0, 15, this.theme.colors.ink700, 0.92)
+      .setStrokeStyle(2, this.theme.colors.gold, 0.84);
+    const compassInner = this.add.circle(0, 0, 3, this.theme.colors.paper, 0.94);
+    this.rotationCompassNeedle = this.add.rectangle(0, -2, 3, 14, this.theme.colors.vermillion, 1)
       .setOrigin(0.5, 0.8);
     this.rotationCompass = this.add.container(0, 0, [compassOuter, this.rotationCompassNeedle, compassInner])
       .setDepth(309)
-      .setAlpha(0.92);
+      .setAlpha(0.92)
+      .setVisible(false);
 
-    this.hintButtonBg = this.add.rectangle(0, 0, 112, 40, 0x2a5f3a, 0.95)
-      .setDepth(310)
-      .setStrokeStyle(2, 0x102615, 1)
-      .setInteractive({ useHandCursor: true });
-    this.hintButtonText = this.add.text(0, 0, 'Hint +7', {
-      fontFamily: 'monospace',
-      fontSize: '18px',
-      color: '#ffffff',
-    }).setOrigin(0.5).setDepth(311).setInteractive({ useHandCursor: true });
-
-    this.hintButtonBg.on('pointerdown', () => this.handleHintPressed());
-    this.hintButtonText.on('pointerdown', () => this.handleHintPressed());
-
-    this.undoButtonBg = this.add.rectangle(0, 0, 112, 40, 0x243963, 0.95)
-      .setDepth(310)
-      .setStrokeStyle(2, 0x0d1328, 1)
-      .setInteractive({ useHandCursor: true });
-    this.undoButtonText = this.add.text(0, 0, 'Undo +3', {
-      fontFamily: 'monospace',
-      fontSize: '18px',
-      color: '#ffffff',
-    }).setOrigin(0.5).setDepth(311).setInteractive({ useHandCursor: true });
-
-    this.undoButtonBg.on('pointerdown', () => this.handleUndoPressed());
-    this.undoButtonText.on('pointerdown', () => this.handleUndoPressed());
-
-    this.settingsButtonBg = this.add.rectangle(0, 0, 112, 40, 0x243963, 0.95)
-      .setDepth(310)
-      .setStrokeStyle(2, 0x0d1328, 1)
-      .setInteractive({ useHandCursor: true });
-    this.settingsButtonText = this.add.text(0, 0, 'Settings', {
-      fontFamily: 'monospace',
-      fontSize: '18px',
-      color: '#ffffff',
-    }).setOrigin(0.5).setDepth(311).setInteractive({ useHandCursor: true });
-
-    this.settingsButtonBg.on('pointerdown', () => this.toggleSettingsMenu());
-    this.settingsButtonText.on('pointerdown', () => this.toggleSettingsMenu());
+    this.backButton = this.createHudIconButton(
+      GameScene.HUD_ICON_BACK_KEY,
+      () => this.handleBackPressed(),
+      {
+        enabledFill: this.theme.colors.ink900,
+        enabledStroke: this.theme.colors.paperDeep,
+        disabledFill: this.theme.colors.ink700,
+        disabledStroke: this.theme.colors.paperDeep,
+        iconEnabledAlpha: 0.92,
+      },
+    );
+    this.settingsButton = this.createHudIconButton(
+      GameScene.HUD_ICON_SETTINGS_KEY,
+      () => this.toggleSettingsMenu(),
+      {
+        enabledFill: this.theme.colors.ink900,
+        enabledStroke: this.theme.colors.paperDeep,
+        disabledFill: this.theme.colors.ink700,
+        disabledStroke: this.theme.colors.paperDeep,
+        iconEnabledAlpha: 0.92,
+      },
+    );
+    this.undoButton = this.createHudIconButton(
+      GameScene.HUD_ICON_UNDO_KEY,
+      () => this.handleUndoPressed(),
+      {
+        enabledFill: this.theme.colors.ink900,
+        enabledStroke: this.theme.colors.paperDeep,
+        disabledFill: this.theme.colors.ink700,
+        disabledStroke: this.theme.colors.paperDeep,
+        iconEnabledAlpha: 0.92,
+        iconDisabledAlpha: 0.5,
+      },
+    );
+    this.hintButton = this.createHudIconButton(
+      GameScene.HUD_ICON_HINT_KEY,
+      () => this.handleHintPressed(),
+      {
+        enabledFill: this.theme.colors.ink900,
+        enabledStroke: this.theme.colors.paperDeep,
+        disabledFill: this.theme.colors.ink700,
+        disabledStroke: this.theme.colors.paperDeep,
+        iconEnabledAlpha: 0.92,
+        iconDisabledAlpha: 0.5,
+      },
+    );
+    this.setHudIconButtonEnabled(this.backButton, true);
+    this.setHudIconButtonEnabled(this.settingsButton, true);
 
     this.settingsOverlay = this.add.rectangle(0, 0, 10, 10, 0x000000, 0.58)
       .setDepth(500)
@@ -712,31 +862,53 @@ export class GameScene extends Phaser.Scene {
     this.settingsOverlay.on('pointerdown', () => this.toggleSettingsMenu(false));
 
     this.settingsPanel = this.add.container(0, 0).setDepth(510).setVisible(false).setAlpha(0);
-    this.settingsPanelBg = this.add.rectangle(0, 0, 340, 250, 0x1a2b4e, 0.97)
-      .setStrokeStyle(2, 0x0d1328, 1)
+    this.settingsPanelBg = this.add.rectangle(0, 0, 340, 250, this.theme.colors.ink700, 0.97)
+      .setStrokeStyle(2, this.theme.colors.gold, 0.88)
       .setInteractive();
     this.settingsTitle = this.add.text(0, 0, 'Settings', {
-      fontFamily: 'monospace',
+      fontFamily: this.theme.fonts.ui,
       fontSize: '24px',
-      color: '#ffffff',
+      color: this.theme.text.light,
+      fontStyle: 'bold',
+      stroke: '#130d0c',
+      strokeThickness: 2,
     }).setOrigin(0.5);
 
-    this.settingsCloseBg = this.add.rectangle(0, 0, 76, 32, 0x334d81, 1)
-      .setStrokeStyle(2, 0x0d1328, 1)
+    this.settingsCloseRing = this.add.circle(0, 0, 24, this.theme.colors.gold, 0)
+      .setStrokeStyle(1, this.theme.colors.gold, 0.28);
+    this.settingsCloseBg = this.add.circle(0, 0, 20, 0x291b18, 0.96)
+      .setStrokeStyle(2, this.theme.colors.gold, 0.92)
       .setInteractive({ useHandCursor: true });
-    this.settingsCloseText = this.add.text(0, 0, 'Close', {
-      fontFamily: 'monospace',
-      fontSize: '14px',
-      color: '#ffffff',
-    }).setOrigin(0.5).setInteractive({ useHandCursor: true });
-    this.settingsCloseBg.on('pointerdown', () => this.toggleSettingsMenu(false));
-    this.settingsCloseText.on('pointerdown', () => this.toggleSettingsMenu(false));
+    this.settingsCloseIcon = this.add.image(0, 0, GameScene.SETTINGS_CLOSE_ICON_KEY)
+      .setOrigin(0.5)
+      .setAlpha(0.95);
+    const applySettingsCloseHover = (hovered: boolean): void => {
+      this.settingsCloseBg.setFillStyle(0x291b18, hovered ? 1 : 0.96);
+      this.settingsCloseBg.setStrokeStyle(2, this.theme.colors.gold, hovered ? 1 : 0.92);
+      this.settingsCloseRing.setStrokeStyle(1, this.theme.colors.gold, hovered ? 0.56 : 0.28);
+      this.settingsCloseIcon.setAlpha(hovered ? 1 : 0.95);
+    };
+    this.settingsCloseBg.on('pointerover', () => applySettingsCloseHover(true));
+    this.settingsCloseBg.on('pointerout', () => applySettingsCloseHover(false));
+    this.settingsCloseBg.on('pointerdown', () => {
+      this.triggerHaptic('light');
+      this.tweens.add({
+        targets: [this.settingsCloseBg, this.settingsCloseRing, this.settingsCloseIcon],
+        scaleX: 0.94,
+        scaleY: 0.94,
+        duration: 70,
+        yoyo: true,
+        ease: 'Sine.easeInOut',
+      });
+      this.toggleSettingsMenu(false);
+    });
 
     this.settingsPanel.add([
       this.settingsPanelBg,
       this.settingsTitle,
+      this.settingsCloseRing,
       this.settingsCloseBg,
-      this.settingsCloseText,
+      this.settingsCloseIcon,
     ]);
 
     this.stalemateOverlay = this.add.rectangle(0, 0, 10, 10, 0x000000, 0.64)
@@ -745,39 +917,41 @@ export class GameScene extends Phaser.Scene {
       .setAlpha(0)
       .setInteractive({ useHandCursor: true });
     this.stalematePanel = this.add.container(0, 0).setDepth(530).setVisible(false).setAlpha(0);
-    this.stalematePanelBg = this.add.rectangle(0, 0, 380, 320, 0x1d2640, 0.98)
-      .setStrokeStyle(2, 0x0d1328, 1)
+    this.stalematePanelBg = this.add.rectangle(0, 0, 380, 320, this.theme.colors.ink700, 0.98)
+      .setStrokeStyle(2, this.theme.colors.gold, 0.88)
       .setInteractive();
     this.stalemateTitle = this.add.text(0, 0, 'No Moves Left', {
-      fontFamily: 'monospace',
+      fontFamily: this.theme.fonts.ui,
       fontSize: '30px',
       fontStyle: 'bold',
-      color: '#ffffff',
+      color: this.theme.text.light,
+      stroke: '#130d0c',
+      strokeThickness: 3,
     }).setOrigin(0.5);
 
     this.stalemateRestartButton = this.createActionButton(
       'Restart',
       () => this.handleStalemateRestartPressed(),
-      0x364f84,
-      0x111f3e,
-      0x2c3448,
-      0x141a28,
+      this.theme.colors.indigo,
+      this.theme.colors.gold,
+      this.theme.colors.ink700,
+      this.theme.colors.paperDeep,
     );
     this.stalemateUndoButton = this.createActionButton(
       'Undo +3',
       () => this.handleStalemateUndoPressed(),
-      0x2f4c86,
-      0x0f1f44,
-      0x2c3448,
-      0x141a28,
+      this.theme.colors.jade,
+      this.theme.colors.gold,
+      this.theme.colors.ink700,
+      this.theme.colors.paperDeep,
     );
     this.stalemateExitButton = this.createActionButton(
       'Exit Menu',
       () => this.handleStalemateExitPressed(),
-      0x6d4f2a,
-      0x3a210d,
-      0x2c3448,
-      0x141a28,
+      this.theme.colors.vermillion,
+      this.theme.colors.gold,
+      this.theme.colors.ink700,
+      this.theme.colors.paperDeep,
     );
     this.stalemateButtonOrder = [
       this.stalemateRestartButton,
@@ -802,49 +976,51 @@ export class GameScene extends Phaser.Scene {
       .setAlpha(0)
       .setInteractive({ useHandCursor: true });
     this.levelCompletePanel = this.add.container(0, 0).setDepth(550).setVisible(false).setAlpha(0);
-    this.levelCompletePanelBg = this.add.rectangle(0, 0, 390, 360, 0x1d2640, 0.98)
-      .setStrokeStyle(2, 0x0d1328, 1)
+    this.levelCompletePanelBg = this.add.rectangle(0, 0, 390, 360, this.theme.colors.ink700, 0.98)
+      .setStrokeStyle(2, this.theme.colors.gold, 0.88)
       .setInteractive();
     this.levelCompleteTitle = this.add.text(0, 0, 'Level Complete', {
-      fontFamily: 'monospace',
+      fontFamily: this.theme.fonts.ui,
       fontSize: '31px',
       fontStyle: 'bold',
-      color: '#ffffff',
+      color: this.theme.text.light,
+      stroke: '#130d0c',
+      strokeThickness: 3,
     }).setOrigin(0.5);
     this.levelCompleteMovesText = this.add.text(0, 0, 'Moves: 0', {
-      fontFamily: 'monospace',
+      fontFamily: this.theme.fonts.ui,
       fontSize: '22px',
-      color: '#e6eeff',
+      color: this.theme.text.light,
     }).setOrigin(0.5);
-    this.levelCompleteBestText = this.add.text(0, 0, 'Best: -', {
-      fontFamily: 'monospace',
+    this.levelCompleteScoreText = this.add.text(0, 0, 'Score: 0', {
+      fontFamily: this.theme.fonts.ui,
       fontSize: '18px',
-      color: '#c6d8ff',
+      color: this.theme.text.muted,
     }).setOrigin(0.5);
 
     this.levelCompleteNextButton = this.createActionButton(
       'Next Level',
       () => this.handleLevelCompleteNextPressed(),
-      0x2f4c86,
-      0x0f1f44,
-      0x2c3448,
-      0x141a28,
+      this.theme.colors.jade,
+      this.theme.colors.gold,
+      this.theme.colors.ink700,
+      this.theme.colors.paperDeep,
     );
     this.levelCompleteReplayButton = this.createActionButton(
       'Replay',
       () => this.handleLevelCompleteReplayPressed(),
-      0x364f84,
-      0x111f3e,
-      0x2c3448,
-      0x141a28,
+      this.theme.colors.indigo,
+      this.theme.colors.gold,
+      this.theme.colors.ink700,
+      this.theme.colors.paperDeep,
     );
     this.levelCompleteMenuButton = this.createActionButton(
       'Main Menu',
       () => this.handleLevelCompleteMenuPressed(),
-      0x6d4f2a,
-      0x3a210d,
-      0x2c3448,
-      0x141a28,
+      this.theme.colors.vermillion,
+      this.theme.colors.gold,
+      this.theme.colors.ink700,
+      this.theme.colors.paperDeep,
     );
     this.levelCompleteButtonOrder = [
       this.levelCompleteNextButton,
@@ -856,7 +1032,7 @@ export class GameScene extends Phaser.Scene {
       this.levelCompletePanelBg,
       this.levelCompleteTitle,
       this.levelCompleteMovesText,
-      this.levelCompleteBestText,
+      this.levelCompleteScoreText,
       this.levelCompleteNextButton.bg,
       this.levelCompleteNextButton.text,
       this.levelCompleteReplayButton.bg,
@@ -865,30 +1041,142 @@ export class GameScene extends Phaser.Scene {
       this.levelCompleteMenuButton.text,
     ]);
 
-    this.settingsRows = [
-      this.createSettingsRow('music', 'Music'),
-      this.createSettingsRow('sfx', 'SFX'),
-      this.createSettingsRow('haptic', 'Haptic'),
-    ];
+    this.settingsRows = APP_SETTING_ITEMS.map(setting =>
+      this.createSettingsRow(setting.key, setting.label),
+    );
   }
 
-  private createSettingsRow(key: SettingKey, labelText: string): SettingsRowUI {
-    const rowBg = this.add.rectangle(0, 0, 300, 64, 0x0f172c, 0.5)
-      .setStrokeStyle(1, 0x34507f, 0.64)
+  private createHudIconButton(
+    iconKey: string,
+    onPress: () => void,
+    palette: {
+      enabledFill: number;
+      enabledStroke: number;
+      disabledFill: number;
+      disabledStroke: number;
+      iconEnabledAlpha?: number;
+      iconDisabledAlpha?: number;
+      frameless?: boolean;
+    },
+  ): HudIconButtonUI {
+    const frameless = palette.frameless ?? false;
+    const ring = this.add.circle(0, 0, 24, this.theme.colors.gold, 0)
+      .setStrokeStyle(1, this.theme.colors.gold, 0.24)
+      .setDepth(312);
+    const bg = this.add.circle(0, 0, 20, palette.enabledFill, 0.9)
+      .setStrokeStyle(1, palette.enabledStroke, 0.84)
+      .setDepth(313);
+    const icon = this.add.image(0, 0, iconKey)
+      .setOrigin(0.5)
+      .setDepth(314)
+      .setAlpha(palette.iconEnabledAlpha ?? 0.95)
+      .setTint(this.theme.colors.paper);
+    const hitZone = this.add.zone(0, 0, 56, 56)
+      .setDepth(315)
+      .setInteractive({ useHandCursor: true });
+
+    const button: HudIconButtonUI = {
+      ring,
+      bg,
+      icon,
+      hitZone,
+      enabledFill: palette.enabledFill,
+      enabledStroke: palette.enabledStroke,
+      disabledFill: palette.disabledFill,
+      disabledStroke: palette.disabledStroke,
+      iconEnabledAlpha: palette.iconEnabledAlpha ?? 0.95,
+      iconDisabledAlpha: palette.iconDisabledAlpha ?? 0.52,
+      frameless,
+      enabled: true,
+    };
+    if (frameless) {
+      button.bg.setAlpha(0);
+      button.ring.setAlpha(0);
+    }
+
+    hitZone.on('pointerover', () => this.setHudIconButtonHover(button, true));
+    hitZone.on('pointerout', () => this.setHudIconButtonHover(button, false));
+    hitZone.on('pointerdown', () => {
+      if (!button.enabled) return;
+      this.triggerHaptic('light');
+      onPress();
+    });
+    return button;
+  }
+
+  private setHudIconButtonHover(button: HudIconButtonUI, hovered: boolean): void {
+    if (button.frameless) {
+      if (!button.enabled) return;
+      button.icon.setAlpha(hovered ? 1 : button.iconEnabledAlpha);
+      return;
+    }
+    if (!button.enabled) {
+      button.bg.setFillStyle(button.disabledFill, 0.92);
+      button.bg.setStrokeStyle(1, button.disabledStroke, 0.68);
+      button.ring.setStrokeStyle(1, this.theme.colors.paperDeep, 0.16);
+      button.icon.setAlpha(button.iconDisabledAlpha);
+      return;
+    }
+    button.bg.setFillStyle(button.enabledFill, hovered ? 0.96 : 0.9);
+    button.bg.setStrokeStyle(1, button.enabledStroke, hovered ? 0.96 : 0.84);
+    button.ring.setStrokeStyle(1, this.theme.colors.gold, hovered ? 0.38 : 0.24);
+    button.icon.setAlpha(hovered ? 0.98 : button.iconEnabledAlpha);
+  }
+
+  private setHudIconButtonEnabled(button: HudIconButtonUI, enabled: boolean): void {
+    button.enabled = enabled;
+    if (button.frameless) {
+      button.icon.setAlpha(enabled ? button.iconEnabledAlpha : button.iconDisabledAlpha);
+      button.bg.setAlpha(0);
+      button.ring.setAlpha(0);
+      if (enabled) {
+        button.hitZone.setInteractive({ useHandCursor: true });
+      } else {
+        button.hitZone.disableInteractive();
+      }
+      return;
+    }
+    if (enabled) {
+      button.bg.setFillStyle(button.enabledFill, 0.9);
+      button.bg.setStrokeStyle(1, button.enabledStroke, 0.84);
+      button.ring.setStrokeStyle(1, this.theme.colors.gold, 0.24);
+      button.icon.setAlpha(button.iconEnabledAlpha);
+      button.bg.setAlpha(1);
+      button.ring.setAlpha(1);
+      button.hitZone.setInteractive({ useHandCursor: true });
+      return;
+    }
+
+    button.bg.setFillStyle(button.disabledFill, 0.92);
+    button.bg.setStrokeStyle(1, button.disabledStroke, 0.68);
+    button.ring.setStrokeStyle(1, this.theme.colors.paperDeep, 0.16);
+    button.icon.setAlpha(button.iconDisabledAlpha);
+    button.bg.setAlpha(1);
+    button.ring.setAlpha(1);
+    button.hitZone.disableInteractive();
+  }
+
+  private createSettingsRow(key: AppSettingKey, labelText: string): SettingsRowUI {
+    const rowBg = this.add.rectangle(0, 0, 300, 64, this.theme.colors.ink900, 0.36)
+      .setStrokeStyle(1, this.theme.colors.gold, 0.42)
       .setInteractive({ useHandCursor: true });
     const label = this.add.text(0, 0, labelText, {
-      fontFamily: 'monospace',
+      fontFamily: this.theme.fonts.ui,
       fontSize: '20px',
-      color: '#e5ecff',
+      color: this.theme.text.light,
+      fontStyle: 'bold',
     }).setOrigin(0, 0.5);
 
     const toggleZone = this.add.zone(0, 0, 96, 46).setInteractive({ useHandCursor: true });
     const toggleTrack = this.add.rectangle(0, 0, 66, 28, 0x291b18, 0.98)
-      .setStrokeStyle(1, 0xd4af6a, 0.92);
-    const toggleKnobShadow = this.add.circle(0, 0, 10, 0x020612, 0.34);
-    const toggleKnob = this.add.circle(0, 0, 9, 0x9f2f1f, 0.98);
+      .setStrokeStyle(1, this.theme.colors.gold, 0.92);
+    const toggleKnobShadow = this.add.circle(0, 0, 10, this.theme.colors.ink900, 0.34);
+    const toggleKnob = this.add.circle(0, 0, 9, this.theme.colors.vermillion, 0.98);
 
-    const onPress = (): void => this.toggleSetting(key);
+    const onPress = (): void => {
+      this.triggerHaptic('light');
+      this.toggleSetting(key);
+    };
     rowBg.on('pointerdown', onPress);
     label.setInteractive({ useHandCursor: true }).on('pointerdown', onPress);
     toggleZone.on('pointerdown', onPress);
@@ -927,9 +1215,10 @@ export class GameScene extends Phaser.Scene {
       .setStrokeStyle(2, enabledStroke, 1)
       .setInteractive({ useHandCursor: true });
     const text = this.add.text(0, 0, labelText, {
-      fontFamily: 'monospace',
+      fontFamily: this.theme.fonts.ui,
       fontSize: '17px',
-      color: '#ffffff',
+      color: this.theme.text.light,
+      fontStyle: 'bold',
     }).setOrigin(0.5).setInteractive({ useHandCursor: true });
 
     bg.setDataEnabled();
@@ -938,8 +1227,12 @@ export class GameScene extends Phaser.Scene {
     bg.data?.set('disabledFill', disabledFill);
     bg.data?.set('disabledStroke', disabledStroke);
 
-    bg.on('pointerdown', onPress);
-    text.on('pointerdown', onPress);
+    const handlePress = (): void => {
+      this.triggerHaptic('light');
+      onPress();
+    };
+    bg.on('pointerdown', handlePress);
+    text.on('pointerdown', handlePress);
     return { bg, text };
   }
 
@@ -975,17 +1268,18 @@ export class GameScene extends Phaser.Scene {
     this.setActionButtonEnabled(this.stalemateUndoButton, this.selectionManager.canUndo());
   }
 
-  private toggleSetting(key: SettingKey): void {
+  private toggleSetting(key: AppSettingKey): void {
     this.settingsState[key] = !this.settingsState[key];
+    persistAppSettings(this.settingsState);
     this.refreshSettingsRows(true, key);
   }
 
-  private refreshSettingsRows(animateKnob: boolean = false, animatedKey?: SettingKey): void {
+  private refreshSettingsRows(animateKnob: boolean = false, animatedKey?: AppSettingKey): void {
     for (const row of this.settingsRows) {
       const enabled = this.settingsState[row.key];
       const shouldAnimate = animateKnob && row.key === animatedKey;
       const knobFill = enabled ? 0x4ecf6f : 0x9f2f1f;
-      const trackFill = enabled ? 0x2f3e28 : 0x291b18;
+      const trackFill = enabled ? this.theme.colors.jade : 0x291b18;
       const targetX = enabled ? row.toggleRightX : row.toggleLeftX;
 
       row.toggleTrack.setFillStyle(trackFill, 0.98);
@@ -1071,59 +1365,158 @@ export class GameScene extends Phaser.Scene {
   }
 
   private updateMoveText(): void {
-    this.moveText.setText(`Moves: ${this.moveCount}`);
+    this.moveText.setText(`${this.moveCount}`);
   }
 
   private updateLevelText(): void {
-    const difficultyLabel = this.activeLevel.difficulty.toUpperCase();
-    this.levelText.setText(`${this.activeLevel.name} [${difficultyLabel}]`);
+    this.levelText.setText('');
+  }
+
+  private layoutHudIconButton(button: HudIconButtonUI, x: number, y: number, diameter: number): void {
+    const radius = Math.round(diameter / 2);
+    const bgRadius = Math.max(11, radius - Math.max(1, Math.round(diameter * 0.08)));
+    const ringRadius = bgRadius + 1;
+    const iconSize = button.frameless
+      ? Math.max(20, Math.round(diameter * 0.82))
+      : Math.max(14, Math.round(bgRadius * 1.2));
+    button.bg.setPosition(x, y);
+    button.bg.setRadius(bgRadius);
+    button.ring.setPosition(x, y);
+    button.ring.setRadius(ringRadius);
+    button.icon.setPosition(x, y);
+    const iconFrame = button.icon.frame;
+    const sourceWidth = Math.max(1, iconFrame.realWidth || iconFrame.width);
+    const sourceHeight = Math.max(1, iconFrame.realHeight || iconFrame.height);
+    const iconScale = iconSize / Math.max(sourceWidth, sourceHeight);
+    button.icon.setScale(iconScale);
+    button.hitZone.setPosition(x, y);
+    button.hitZone.setSize(Math.max(42, diameter + 12), Math.max(42, diameter + 12));
   }
 
   private layout(width: number, height: number): void {
     this.cameras.main.setViewport(0, 0, width, height);
     this.layoutBackground(width, height);
+    const zoom = Math.max(0.0001, this.scale.zoom);
+    const cssWidth = width * zoom;
+    const cssHeight = height * zoom;
+    const isPhone = cssWidth < 840 || cssHeight < 720;
+    const isCoarsePointer = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
+    const platformTopSafePx = (isPhone || isCoarsePointer) ? 120 : 45;
+    const platformTopSafeInset = Math.ceil(platformTopSafePx / zoom);
+    const uiScale = Phaser.Math.Clamp(
+      Math.min(cssWidth / 1440, cssHeight / 900),
+      isPhone ? 0.94 : 0.82,
+      1.18,
+    );
+    const ui = (px: number): number => Math.round((px * uiScale) / zoom);
+    const logicalWidth = cssWidth / uiScale;
+    const logicalHeight = cssHeight / uiScale;
+    const isNarrow = logicalWidth < 760;
+    const isShortViewport = logicalHeight < 620;
 
-    const pad = Phaser.Math.Clamp(Math.round(Math.min(width, height) * 0.03), 12, 24);
-    const settingsWidth = Phaser.Math.Clamp(Math.round(Math.min(width, height) * 0.31), 120, 190);
-    const settingsHeight = Phaser.Math.Clamp(Math.round(Math.min(width, height) * 0.095), 44, 62);
-    const settingsX = width - pad - settingsWidth / 2;
-    const settingsY = pad + settingsHeight / 2;
-    const compassX = width / 2;
-    const compassY = settingsY;
-    const undoX = pad + settingsWidth / 2;
-    const undoY = settingsY;
-    const hintX = undoX;
-    const hintY = undoY + settingsHeight + Math.max(6, Math.round(height * 0.008));
-
-    const moveFont = Phaser.Math.Clamp(Math.round(Math.min(width, height) * 0.065), 26, 48);
-    const moveY = settingsY + settingsHeight / 2 + Math.max(8, Math.round(height * 0.012));
-    this.moveText.setPosition(width / 2, moveY);
+    const pad = Phaser.Math.Clamp(Math.round(Math.min(width, height) * 0.036), ui(12), ui(34));
+    const moveFont = Phaser.Math.Clamp(
+      Math.round(Math.min(width, height) * (isNarrow ? 0.056 : 0.05)),
+      ui(isNarrow ? 30 : 30),
+      ui(52),
+    );
     this.moveText.setFontSize(`${moveFont}px`);
-    this.moveText.setStroke('#0d1328', Phaser.Math.Clamp(Math.round(moveFont * 0.17), 4, 8));
-    const levelFont = Phaser.Math.Clamp(Math.round(moveFont * 0.46), 14, 22);
-    const levelY = moveY + Math.round(moveFont * 0.88);
-    this.levelText.setPosition(width / 2, levelY);
-    this.levelText.setFontSize(`${levelFont}px`);
-    this.levelText.setStroke('#0d1328', Phaser.Math.Clamp(Math.round(levelFont * 0.2), 2, 5));
-    this.rotationCompass.setPosition(compassX, compassY);
+    this.moveText.setStroke('#130d0c', Math.max(2, Math.round(moveFont * 0.12)));
+    this.levelText.setVisible(false);
 
-    this.undoButtonBg.setPosition(undoX, undoY);
-    this.undoButtonBg.setSize(settingsWidth, settingsHeight);
-    this.undoButtonBg.setDisplaySize(settingsWidth, settingsHeight);
-    this.undoButtonText.setPosition(undoX, undoY);
-    this.undoButtonText.setFontSize(`${Phaser.Math.Clamp(Math.round(settingsHeight * 0.44), 16, 28)}px`);
+    const moveLabelWidth = Math.ceil(this.moveText.width);
+    const statsWidth = Phaser.Math.Clamp(
+      moveLabelWidth + ui(isNarrow ? 56 : 68),
+      ui(isNarrow ? 124 : 142),
+      ui(isNarrow ? 220 : 250),
+    );
+    const statsHeight = Phaser.Math.Clamp(
+      Math.round(moveFont * 1.18),
+      ui(isNarrow ? 46 : 44),
+      ui(80),
+    );
+    const topInsetY = Math.max(platformTopSafeInset, pad, ui(22));
+    const topInsetX = Math.max(pad, ui(16));
+    const topIconDiameter = Phaser.Math.Clamp(
+      Math.round(statsHeight * 1.2),
+      ui(52),
+      ui(88),
+    );
+    const topIconGap = Math.max(ui(8), Math.round(topIconDiameter * 0.2));
+    const minCenterX = Math.round(topIconDiameter / 2 + ui(8));
+    const maxCenterX = Math.round(width - topIconDiameter / 2 - ui(8));
+    const minCenterY = Math.round(topIconDiameter / 2 + ui(8));
+    const maxCenterY = Math.round(height - topIconDiameter / 2 - ui(8));
+    const topY = Phaser.Math.Clamp(
+      Math.round(topInsetY + topIconDiameter / 2),
+      minCenterY,
+      maxCenterY,
+    );
+    const backX = Phaser.Math.Clamp(
+      Math.round(topInsetX + topIconDiameter / 2),
+      minCenterX,
+      maxCenterX,
+    );
+    const settingsX = Phaser.Math.Clamp(
+      Math.round(backX + topIconDiameter + topIconGap),
+      minCenterX,
+      maxCenterX,
+    );
+    const maxStatsX = Math.round(width - topInsetX - statsWidth / 2);
+    const minStatsX = Math.round(
+      settingsX +
+      topIconDiameter / 2 +
+      Math.max(ui(14), Math.round(statsWidth * 0.06)) +
+      statsWidth / 2,
+    );
+    const statsX = maxStatsX >= minStatsX
+      ? maxStatsX
+      : Phaser.Math.Clamp(Math.round((maxStatsX + minStatsX) / 2), minCenterX, maxCenterX);
+    const statsY = topY;
+    this.hudStatsShadow.setPosition(statsX, statsY + ui(3));
+    this.hudStatsShadow.setSize(statsWidth + ui(10), statsHeight + ui(10));
+    this.hudStatsShadow.setDisplaySize(statsWidth + ui(10), statsHeight + ui(10));
+    this.hudStatsBg.setPosition(statsX, statsY);
+    this.hudStatsBg.setSize(statsWidth, statsHeight);
+    this.hudStatsBg.setDisplaySize(statsWidth, statsHeight);
+    this.hudStatsBorder.setPosition(statsX, statsY);
+    this.hudStatsBorder.setSize(statsWidth - ui(4), statsHeight - ui(4));
+    this.hudStatsBorder.setDisplaySize(statsWidth - ui(4), statsHeight - ui(4));
+    this.moveText.setPosition(statsX, statsY);
 
-    this.hintButtonBg.setPosition(hintX, hintY);
-    this.hintButtonBg.setSize(settingsWidth, settingsHeight);
-    this.hintButtonBg.setDisplaySize(settingsWidth, settingsHeight);
-    this.hintButtonText.setPosition(hintX, hintY);
-    this.hintButtonText.setFontSize(`${Phaser.Math.Clamp(Math.round(settingsHeight * 0.44), 16, 28)}px`);
+    const bottomIconDiameter = Phaser.Math.Clamp(
+      Math.round(topIconDiameter * 1.32),
+      ui(64),
+      ui(120),
+    );
+    const bottomInset = Math.max(pad, ui(26));
+    const bottomMinCenterX = Math.round(bottomIconDiameter / 2 + ui(8));
+    const bottomMaxCenterX = Math.round(width - bottomIconDiameter / 2 - ui(8));
+    const bottomMinCenterY = Math.round(bottomIconDiameter / 2 + ui(8));
+    const bottomMaxCenterY = Math.round(height - bottomIconDiameter / 2 - ui(8));
+    const bottomY = Phaser.Math.Clamp(
+      Math.round(height - bottomInset - bottomIconDiameter / 2),
+      bottomMinCenterY,
+      bottomMaxCenterY,
+    );
+    const bottomGap = Math.max(ui(14), Math.round(bottomIconDiameter * 0.2));
+    const bottomHalfSpan = (bottomIconDiameter + bottomGap) / 2;
+    const hintX = Phaser.Math.Clamp(
+      Math.round(width / 2 - bottomHalfSpan),
+      bottomMinCenterX,
+      bottomMaxCenterX,
+    );
+    const undoX = Phaser.Math.Clamp(
+      Math.round(width / 2 + bottomHalfSpan),
+      bottomMinCenterX,
+      bottomMaxCenterX,
+    );
 
-    this.settingsButtonBg.setPosition(settingsX, settingsY);
-    this.settingsButtonBg.setSize(settingsWidth, settingsHeight);
-    this.settingsButtonBg.setDisplaySize(settingsWidth, settingsHeight);
-    this.settingsButtonText.setPosition(settingsX, settingsY);
-    this.settingsButtonText.setFontSize(`${Phaser.Math.Clamp(Math.round(settingsHeight * 0.5), 18, 30)}px`);
+    this.layoutHudIconButton(this.backButton, backX, topY, topIconDiameter);
+    this.backButton.icon.setX(backX - Math.max(1, Math.round(topIconDiameter * 0.04)));
+    this.layoutHudIconButton(this.settingsButton, settingsX, topY, topIconDiameter);
+    this.layoutHudIconButton(this.hintButton, hintX, bottomY, bottomIconDiameter);
+    this.layoutHudIconButton(this.undoButton, undoX, bottomY, bottomIconDiameter);
 
     this.settingsOverlay.setPosition(width / 2, height / 2);
     this.settingsOverlay.setSize(width, height);
@@ -1135,65 +1528,142 @@ export class GameScene extends Phaser.Scene {
     this.levelCompleteOverlay.setSize(width, height);
     this.levelCompleteOverlay.setDisplaySize(width, height);
 
-    const panelWidth = Phaser.Math.Clamp(Math.round(width * 0.84), 320, 520);
-    const panelHeight = Phaser.Math.Clamp(Math.round(height * 0.62), 280, 440);
-    this.settingsPanel.setPosition(width / 2, height / 2);
+    const panelWidth = Phaser.Math.Clamp(
+      Math.round(width * (isNarrow ? 0.92 : 0.72)),
+      ui(isNarrow ? 300 : 320),
+      ui(640),
+    );
+    const panelHeight = Phaser.Math.Clamp(
+      Math.round(height * (isShortViewport ? 0.88 : 0.68)),
+      ui(isShortViewport ? 300 : 340),
+      ui(560),
+    );
+    const settingsPanelTopSafeInset = platformTopSafeInset + ui(10);
+    const minSettingsPanelY = Math.round(settingsPanelTopSafeInset + panelHeight / 2);
+    const maxSettingsPanelY = Math.round(height - panelHeight / 2 - ui(10));
+    const settingsPanelY = minSettingsPanelY <= maxSettingsPanelY
+      ? Phaser.Math.Clamp(Math.round(height / 2), minSettingsPanelY, maxSettingsPanelY)
+      : Math.round(height / 2);
+    this.settingsPanel.setPosition(width / 2, settingsPanelY);
     this.settingsPanelBg.setSize(panelWidth, panelHeight);
     this.settingsPanelBg.setDisplaySize(panelWidth, panelHeight);
 
-    this.settingsTitle.setPosition(0, -panelHeight / 2 + Phaser.Math.Clamp(Math.round(panelHeight * 0.13), 38, 58));
-    this.settingsTitle.setFontSize(`${Phaser.Math.Clamp(Math.round(panelHeight * 0.11), 24, 40)}px`);
-
-    const closeWidth = Phaser.Math.Clamp(Math.round(panelWidth * 0.24), 92, 130);
-    const closeHeight = Phaser.Math.Clamp(Math.round(panelHeight * 0.13), 40, 56);
-    this.settingsCloseBg.setSize(closeWidth, closeHeight);
-    this.settingsCloseBg.setDisplaySize(closeWidth, closeHeight);
-    this.settingsCloseBg.setPosition(
-      panelWidth / 2 - closeWidth / 2 - 16,
-      -panelHeight / 2 + Phaser.Math.Clamp(Math.round(panelHeight * 0.13), 38, 58),
+    const titleY = -panelHeight / 2 + Phaser.Math.Clamp(
+      Math.round(panelHeight * 0.12),
+      ui(isNarrow ? 38 : 40),
+      ui(68),
     );
-    this.settingsCloseText.setPosition(this.settingsCloseBg.x, this.settingsCloseBg.y);
-    this.settingsCloseText.setFontSize(`${Phaser.Math.Clamp(Math.round(closeHeight * 0.45), 16, 24)}px`);
+    this.settingsTitle.setPosition(0, titleY);
+    this.settingsTitle.setFontSize(
+      `${Phaser.Math.Clamp(Math.round(panelHeight * 0.075), ui(isNarrow ? 20 : 22), ui(36))}px`,
+    );
 
-    const rowStartY = -panelHeight / 2 + Phaser.Math.Clamp(Math.round(panelHeight * 0.31), 92, 136);
-    const rowGap = Phaser.Math.Clamp(Math.round(panelHeight * 0.22), 58, 90);
-    const rowWidth = panelWidth - 40;
-    const rowHeight = Phaser.Math.Clamp(Math.round(panelHeight * 0.15), 44, 72);
-    const toggleWidth = Phaser.Math.Clamp(Math.round(panelWidth * 0.18), 52, 86);
-    const toggleHeight = Phaser.Math.Clamp(Math.round(rowHeight * 0.46), 18, 30);
-    const knobRadius = Phaser.Math.Clamp(Math.round(toggleHeight * 0.34), 6, 11);
-    const labelX = -panelWidth / 2 + 32;
-    const toggleCenterX = panelWidth / 2 - 28 - toggleWidth / 2;
+    const closeDiameter = Phaser.Math.Clamp(
+      Math.round(panelWidth * 0.1),
+      ui(isNarrow ? 44 : 44),
+      ui(64),
+    );
+    const closeRadius = Math.round(closeDiameter / 2);
+    const closeInsetX = Phaser.Math.Clamp(Math.round(panelWidth * 0.03), ui(isNarrow ? 6 : 8), ui(18));
+    const closeInsetY = Phaser.Math.Clamp(Math.round(panelHeight * 0.025), ui(isNarrow ? 6 : 8), ui(16));
+    const closeX = Math.round(-panelWidth / 2 + closeRadius + closeInsetX);
+    const closeY = Math.round(-panelHeight / 2 + closeRadius + closeInsetY);
+    this.settingsCloseBg.setPosition(closeX, closeY);
+    this.settingsCloseBg.setRadius(closeRadius);
+    const closeHitRadius = closeRadius + Math.max(ui(8), Math.round(closeDiameter * 0.2));
+    if (this.settingsCloseBg.input) {
+      this.settingsCloseBg.input.hitArea = new Phaser.Geom.Circle(
+        this.settingsCloseBg.displayOriginX,
+        this.settingsCloseBg.displayOriginY,
+        closeHitRadius,
+      );
+      this.settingsCloseBg.input.hitAreaCallback = Phaser.Geom.Circle.Contains;
+    }
+    this.settingsCloseRing.setPosition(closeX, closeY);
+    this.settingsCloseRing.setRadius(closeRadius + Math.max(2, ui(3)));
+    this.settingsCloseIcon.setPosition(closeX, closeY);
+    const closeIconSize = Phaser.Math.Clamp(Math.round(closeDiameter * 0.44), ui(14), ui(28));
+    this.settingsCloseIcon.setDisplaySize(closeIconSize, closeIconSize);
+
+    const sidePadding = Phaser.Math.Clamp(
+      Math.round(panelWidth * 0.08),
+      ui(isNarrow ? 14 : 22),
+      ui(36),
+    );
+    const rowAreaTop = titleY + Phaser.Math.Clamp(
+      Math.round(panelHeight * 0.16),
+      ui(isNarrow ? 46 : 52),
+      ui(88),
+    );
+    const rowAreaBottom = panelHeight / 2 - Phaser.Math.Clamp(
+      Math.round(panelHeight * 0.12),
+      ui(isNarrow ? 32 : 36),
+      ui(72),
+    );
+    const rowCount = this.settingsRows.length;
+    const rowGap = rowCount > 1 ? (rowAreaBottom - rowAreaTop) / (rowCount - 1) : 0;
+    const rowWidth = panelWidth - sidePadding * 2;
+    const rowHeight = Phaser.Math.Clamp(
+      Math.round(panelHeight * 0.135),
+      ui(isNarrow ? 52 : 50),
+      ui(90),
+    );
+    const innerPadding = Phaser.Math.Clamp(
+      Math.round(rowWidth * 0.08),
+      ui(isNarrow ? 14 : 16),
+      ui(30),
+    );
+    const toggleWidth = Phaser.Math.Clamp(
+      Math.round(panelWidth * 0.19),
+      ui(isNarrow ? 60 : 58),
+      ui(92),
+    );
+    const toggleHeight = Phaser.Math.Clamp(
+      Math.round(rowHeight * 0.48),
+      ui(isNarrow ? 22 : 20),
+      ui(34),
+    );
+    const knobRadius = Phaser.Math.Clamp(
+      Math.round(toggleHeight * 0.34),
+      ui(6),
+      ui(11),
+    );
+    const labelX = -panelWidth / 2 + sidePadding + innerPadding;
+    const toggleCenterX = panelWidth / 2 - sidePadding - innerPadding - toggleWidth / 2;
     const trackLeftX = Math.round(toggleCenterX - toggleWidth / 2);
     const trackRightX = Math.round(toggleCenterX + toggleWidth / 2);
-    const knobInset = Math.max(3, Math.round(toggleHeight * 0.2));
+    const knobInset = Math.max(ui(3), Math.round(toggleHeight * 0.2));
     const knobLeftX = trackLeftX + knobInset + knobRadius;
     const knobRightX = trackRightX - knobInset - knobRadius;
+    const labelMaxWidth = Math.max(ui(72), Math.round(trackLeftX - ui(12) - labelX));
 
     for (let i = 0; i < this.settingsRows.length; i++) {
       const row = this.settingsRows[i];
-      const y = rowStartY + i * rowGap;
+      const y = rowAreaTop + i * rowGap;
       row.rowBg.setPosition(0, y);
       row.rowBg.setSize(rowWidth, rowHeight);
       row.rowBg.setDisplaySize(rowWidth, rowHeight);
-      row.rowBg.setStrokeStyle(1, 0x34507f, 0.64);
+      row.rowBg.setStrokeStyle(Math.max(1, ui(1)), this.theme.colors.gold, 0.36);
 
       row.label.setPosition(labelX, y);
-      row.label.setFontSize(`${Phaser.Math.Clamp(Math.round(rowHeight * 0.44), 18, 30)}px`);
+      row.label.setFontSize(
+        `${Phaser.Math.Clamp(Math.round(rowHeight * 0.42), ui(isNarrow ? 15 : 14), ui(26))}px`,
+      );
+      row.label.setWordWrapWidth(labelMaxWidth, true);
 
       row.toggleZone.setPosition(toggleCenterX, y);
       row.toggleZone.setSize(
-        Math.max(24, toggleWidth + 12),
-        Math.max(24, toggleHeight + 10),
+        Math.max(ui(24), toggleWidth + ui(12)),
+        Math.max(ui(24), toggleHeight + ui(10)),
       );
       const centerY = Math.round(y);
 
       row.toggleTrack.setPosition(Math.round(toggleCenterX), centerY);
       row.toggleTrack.setSize(toggleWidth, toggleHeight);
       row.toggleTrack.setDisplaySize(toggleWidth, toggleHeight);
-      row.toggleTrack.setStrokeStyle(1, 0xd4af6a, 0.92);
+      row.toggleTrack.setStrokeStyle(Math.max(1, ui(1)), this.theme.colors.gold, 0.92);
       row.toggleKnobShadow.setPosition(knobLeftX + 1, centerY + 1);
-      row.toggleKnobShadow.setRadius(knobRadius + 1);
+      row.toggleKnobShadow.setRadius(knobRadius + Math.max(1, ui(1)));
       row.toggleKnob.setPosition(knobLeftX, centerY);
       row.toggleKnob.setRadius(knobRadius);
       row.toggleLeftX = knobLeftX;
@@ -1234,8 +1704,8 @@ export class GameScene extends Phaser.Scene {
     this.levelCompleteTitle.setFontSize(`${Phaser.Math.Clamp(Math.round(winPanelHeight * 0.1), 24, 38)}px`);
     this.levelCompleteMovesText.setPosition(0, -winPanelHeight / 2 + Math.round(winPanelHeight * 0.34));
     this.levelCompleteMovesText.setFontSize(`${Phaser.Math.Clamp(Math.round(winPanelHeight * 0.08), 18, 30)}px`);
-    this.levelCompleteBestText.setPosition(0, -winPanelHeight / 2 + Math.round(winPanelHeight * 0.45));
-    this.levelCompleteBestText.setFontSize(`${Phaser.Math.Clamp(Math.round(winPanelHeight * 0.065), 15, 24)}px`);
+    this.levelCompleteScoreText.setPosition(0, -winPanelHeight / 2 + Math.round(winPanelHeight * 0.45));
+    this.levelCompleteScoreText.setFontSize(`${Phaser.Math.Clamp(Math.round(winPanelHeight * 0.065), 15, 24)}px`);
 
     const winButtonWidth = Phaser.Math.Clamp(Math.round(winPanelWidth * 0.62), 170, 250);
     const winButtonHeight = Phaser.Math.Clamp(Math.round(winPanelHeight * 0.16), 40, 58);
@@ -1263,3 +1733,4 @@ export class GameScene extends Phaser.Scene {
     this.background.setScale(coverScale);
   }
 }
+

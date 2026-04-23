@@ -1,22 +1,15 @@
 export interface LevelProgress {
   completed: boolean;
-  bestMoves: number | null;
 }
 
 type StoredProgressRecord = Record<string, LevelProgress>;
 
 const STORAGE_KEY = 'mosaik_level_progress_v1';
 
-export function recordLevelCompletion(levelId: string, moves: number): LevelProgress {
-  const safeMoves = Number.isFinite(moves) ? Math.max(0, Math.floor(moves)) : 0;
+export function recordLevelCompletion(levelId: string): LevelProgress {
   const record = readProgressRecord();
-  const previous = record[levelId];
-  const nextBestMoves =
-    previous?.bestMoves == null ? safeMoves : Math.min(previous.bestMoves, safeMoves);
-
   const nextProgress: LevelProgress = {
     completed: true,
-    bestMoves: nextBestMoves,
   };
 
   record[levelId] = nextProgress;
@@ -28,7 +21,6 @@ export function getLevelProgress(levelId: string): LevelProgress {
   const record = readProgressRecord();
   return record[levelId] ?? {
     completed: false,
-    bestMoves: null,
   };
 }
 
@@ -53,14 +45,9 @@ function readProgressRecord(): StoredProgressRecord {
       if (!value || typeof value !== 'object') continue;
       const candidate = value as Partial<LevelProgress>;
       const completed = candidate.completed === true;
-      const bestMoves =
-        typeof candidate.bestMoves === 'number' && Number.isFinite(candidate.bestMoves)
-          ? Math.max(0, Math.floor(candidate.bestMoves))
-          : null;
 
       normalized[levelId] = {
         completed,
-        bestMoves,
       };
     }
     return normalized;

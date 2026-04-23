@@ -3,13 +3,22 @@ import { DEFAULT_LEVEL_ID, getDefaultLevel, getLevelById, listLevels } from '../
 import { MAIN_MENU_BACKGROUND_FILENAME } from '../config';
 import type { LevelDefinition } from '../levels/types';
 import { getAllLevelProgress, type LevelProgress } from '../progress/levelProgress';
+import {
+  APP_SETTING_ITEMS,
+  DEFAULT_APP_SETTINGS,
+  persistAppSettings,
+  readAppSettings,
+  type AppSettingKey,
+  type AppSettings,
+} from '../settings/appSettings';
 
 type MainMenuStartData = {
   levelId?: string;
 };
 
+type HapticPattern = 'light' | 'medium' | 'heavy' | 'success' | 'error';
+
 type MenuButtonVariant = 'primary' | 'secondary' | 'utility';
-type MenuSettingKey = 'music' | 'sfx' | 'zenParticles' | 'cinematicMotion';
 
 type MenuButtonUI = {
   container: Phaser.GameObjects.Container;
@@ -42,7 +51,7 @@ type LevelListRowUI = {
 };
 
 type SettingsRowUI = {
-  key: MenuSettingKey;
+  key: AppSettingKey;
   rowBg: Phaser.GameObjects.Rectangle;
   label: Phaser.GameObjects.Text;
   toggleZone: Phaser.GameObjects.Zone;
@@ -79,33 +88,6 @@ type MenuTheme = {
     accent: string;
   };
 };
-
-const MENU_SETTINGS_STORAGE_KEY = 'mosaik_menu_settings_v1';
-const DEFAULT_MENU_SETTINGS: Record<MenuSettingKey, boolean> = {
-  music: true,
-  sfx: true,
-  zenParticles: true,
-  cinematicMotion: true,
-};
-
-const MENU_SETTING_ITEMS: Array<{ key: MenuSettingKey; label: string }> = [
-  {
-    key: 'music',
-    label: 'Music',
-  },
-  {
-    key: 'sfx',
-    label: 'SFX',
-  },
-  {
-    key: 'zenParticles',
-    label: 'Petals',
-  },
-  {
-    key: 'cinematicMotion',
-    label: 'Motion',
-  },
-];
 
 const readCssVar = (name: string, fallback: string): string => {
   if (typeof window === 'undefined') return fallback;
@@ -169,7 +151,7 @@ export class MainMenuScene extends Phaser.Scene {
   private levels: LevelDefinition[] = [];
   private selectedLevelIndex: number = 0;
   private progressByLevelId: Record<string, LevelProgress> = {};
-  private menuSettings: Record<MenuSettingKey, boolean> = { ...DEFAULT_MENU_SETTINGS };
+  private menuSettings: AppSettings = { ...DEFAULT_APP_SETTINGS };
 
   private background!: Phaser.GameObjects.Image;
   private backdropShade!: Phaser.GameObjects.Rectangle;
@@ -252,6 +234,17 @@ export class MainMenuScene extends Phaser.Scene {
     }
   }
 
+  private triggerHaptic(type: HapticPattern): void {
+    if (!this.menuSettings.haptic) return;
+    const trigger = (window as unknown as { triggerHaptic?: (pattern: HapticPattern) => void }).triggerHaptic;
+    if (typeof trigger !== 'function') return;
+    try {
+      trigger(type);
+    } catch {
+      // Keep menu interactions resilient when host bridge is unavailable.
+    }
+  }
+
   create(data?: MainMenuStartData): void {
     this.cameras.main.roundPixels = false;
     // Scene instances are reused across start/stop cycles in Phaser.
@@ -283,7 +276,7 @@ export class MainMenuScene extends Phaser.Scene {
     this.selectedLevelIndex = requestedIndex >= 0 ? requestedIndex : 0;
 
     this.progressByLevelId = getAllLevelProgress();
-    this.menuSettings = this.readMenuSettings();
+    this.menuSettings = readAppSettings();
 
     this.createBackdropLayer();
     this.createLogoLayer();
@@ -541,7 +534,10 @@ export class MainMenuScene extends Phaser.Scene {
       ]);
     }
 
-    this.levelPanelOverlay.on('pointerdown', () => this.toggleLevelPanel(false));
+    this.levelPanelOverlay.on('pointerdown', () => {
+      this.triggerHaptic('light');
+      this.toggleLevelPanel(false);
+    });
   }
 
   private createSettingsPanel(): void {
@@ -550,7 +546,10 @@ export class MainMenuScene extends Phaser.Scene {
       .setVisible(false)
       .setAlpha(0)
       .setInteractive({ useHandCursor: true });
-    this.settingsOverlay.on('pointerdown', () => this.toggleSettingsPanel(false));
+    this.settingsOverlay.on('pointerdown', () => {
+      this.triggerHaptic('light');
+      this.toggleSettingsPanel(false);
+    });
 
     this.settingsPanel = this.add.container(0, 0).setDepth(530).setVisible(false).setAlpha(0).setScale(0.97);
     this.settingsPanelBg = this.add.rectangle(0, 0, 560, 470, this.theme.colors.ink700, 0.96)
@@ -590,6 +589,7 @@ export class MainMenuScene extends Phaser.Scene {
     this.settingsCloseButtonBg.on('pointerover', () => applySettingsCloseHover(true));
     this.settingsCloseButtonBg.on('pointerout', () => applySettingsCloseHover(false));
     this.settingsCloseButtonBg.on('pointerdown', () => {
+      this.triggerHaptic('light');
       this.tweens.add({
         targets: [this.settingsCloseButtonBg, this.settingsCloseButtonRing, this.settingsCloseButtonIcon],
         scaleX: 0.94,
@@ -609,7 +609,7 @@ export class MainMenuScene extends Phaser.Scene {
       this.settingsCloseButtonIcon,
     ]);
 
-    this.settingsRows = MENU_SETTING_ITEMS.map(setting =>
+    this.settingsRows = APP_SETTING_ITEMS.map(setting =>
       this.createSettingsRow(setting.key, setting.label),
     );
   }
@@ -651,6 +651,7 @@ export class MainMenuScene extends Phaser.Scene {
     plate.on('pointerover', () => this.setMenuButtonHover(button, true));
     plate.on('pointerout', () => this.setMenuButtonHover(button, false));
     plate.on('pointerdown', () => {
+      this.triggerHaptic('light');
       this.tweens.add({
         targets: button.container,
         scaleX: 0.98,
@@ -705,12 +706,18 @@ export class MainMenuScene extends Phaser.Scene {
 
     bg.on('pointerover', () => applyHover(true));
     bg.on('pointerout', () => applyHover(false));
-    bg.on('pointerdown', () => onPress());
-    text.on('pointerdown', () => onPress());
+    bg.on('pointerdown', () => {
+      this.triggerHaptic('light');
+      onPress();
+    });
+    text.on('pointerdown', () => {
+      this.triggerHaptic('light');
+      onPress();
+    });
     return button;
   }
 
-  private createSettingsRow(key: MenuSettingKey, labelText: string): SettingsRowUI {
+  private createSettingsRow(key: AppSettingKey, labelText: string): SettingsRowUI {
     const rowBg = this.add.rectangle(0, 0, 320, 72, this.theme.colors.ink900, 0.36)
       .setStrokeStyle(1, this.theme.colors.gold, 0.42)
       .setInteractive({ useHandCursor: true });
@@ -726,7 +733,10 @@ export class MainMenuScene extends Phaser.Scene {
     const toggleKnobShadow = this.add.circle(0, 0, 10, this.theme.colors.ink900, 0.34);
     const toggleKnob = this.add.circle(0, 0, 9, this.theme.colors.vermillion, 0.98);
 
-    const onPress = (): void => this.toggleMenuSetting(key);
+    const onPress = (): void => {
+      this.triggerHaptic('light');
+      this.toggleMenuSetting(key);
+    };
     rowBg.on('pointerdown', onPress);
     label.setInteractive({ useHandCursor: true }).on('pointerdown', onPress);
     toggleZone.on('pointerdown', onPress);
@@ -829,7 +839,7 @@ export class MainMenuScene extends Phaser.Scene {
     button.label.setFontSize(`${labelFontSize}px`);
   }
 
-  private refreshSettingsRows(animateKnob: boolean = false, animatedKey?: MenuSettingKey): void {
+  private refreshSettingsRows(animateKnob: boolean = false, animatedKey?: AppSettingKey): void {
     for (const row of this.settingsRows) {
       const enabled = this.menuSettings[row.key];
       const shouldAnimate = animateKnob && row.key === animatedKey;
@@ -866,9 +876,9 @@ export class MainMenuScene extends Phaser.Scene {
     }
   }
 
-  private toggleMenuSetting(key: MenuSettingKey): void {
+  private toggleMenuSetting(key: AppSettingKey): void {
     this.menuSettings[key] = !this.menuSettings[key];
-    this.persistMenuSettings();
+    persistAppSettings(this.menuSettings);
     this.refreshSettingsRows(true, key);
 
     if (key === 'zenParticles' || key === 'cinematicMotion') {
@@ -885,37 +895,6 @@ export class MainMenuScene extends Phaser.Scene {
     this.logoContainer.setPosition(this.logoBaseX + driftX, this.logoBaseY + driftY);
     this.logoHalo.setAlpha(0.12 + ((Math.sin(phase + Math.PI / 2) + 1) * 0.04));
     this.centerGlow.setAlpha(0.06 + ((Math.sin(phase - Math.PI / 3) + 1) * 0.018));
-  }
-
-  private readMenuSettings(): Record<MenuSettingKey, boolean> {
-    if (typeof window === 'undefined' || !window.localStorage) {
-      return { ...DEFAULT_MENU_SETTINGS };
-    }
-
-    const raw = window.localStorage.getItem(MENU_SETTINGS_STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_MENU_SETTINGS };
-
-    try {
-      const parsed = JSON.parse(raw) as Partial<Record<MenuSettingKey, unknown>>;
-      const normalized: Record<MenuSettingKey, boolean> = { ...DEFAULT_MENU_SETTINGS };
-      for (const key of Object.keys(DEFAULT_MENU_SETTINGS) as MenuSettingKey[]) {
-        if (typeof parsed[key] === 'boolean') {
-          normalized[key] = parsed[key] as boolean;
-        }
-      }
-      return normalized;
-    } catch {
-      return { ...DEFAULT_MENU_SETTINGS };
-    }
-  }
-
-  private persistMenuSettings(): void {
-    if (typeof window === 'undefined' || !window.localStorage) return;
-    try {
-      window.localStorage.setItem(MENU_SETTINGS_STORAGE_KEY, JSON.stringify(this.menuSettings));
-    } catch {
-      // Keep menu interactions resilient even if storage is blocked.
-    }
   }
 
   private playAmbientMotion(): void {
@@ -1019,6 +998,7 @@ export class MainMenuScene extends Phaser.Scene {
   }
 
   private handleLevelRowPressed(levelIndex: number): void {
+    this.triggerHaptic('light');
     this.selectLevel(levelIndex);
   }
 
@@ -1079,6 +1059,7 @@ export class MainMenuScene extends Phaser.Scene {
   private startSelectedLevel(): void {
     const level = this.levels[this.selectedLevelIndex];
     if (!level) return;
+    this.triggerHaptic('medium');
     this.scene.start('GameScene', { levelId: level.id });
   }
 

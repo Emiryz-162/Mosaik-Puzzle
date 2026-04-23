@@ -1,0 +1,74 @@
+export type AppSettingKey = 'music' | 'sfx' | 'haptic' | 'zenParticles' | 'cinematicMotion';
+
+export type AppSettings = Record<AppSettingKey, boolean>;
+
+export const APP_SETTINGS_STORAGE_KEY = 'mosaik_app_settings_v1';
+
+export const DEFAULT_APP_SETTINGS: AppSettings = {
+  music: true,
+  sfx: true,
+  haptic: true,
+  zenParticles: true,
+  cinematicMotion: true,
+};
+
+export const APP_SETTING_ITEMS: Array<{ key: AppSettingKey; label: string }> = [
+  {
+    key: 'music',
+    label: 'Music',
+  },
+  {
+    key: 'sfx',
+    label: 'FX',
+  },
+  {
+    key: 'haptic',
+    label: 'Haptics',
+  },
+  {
+    key: 'zenParticles',
+    label: 'Petals',
+  },
+  {
+    key: 'cinematicMotion',
+    label: 'Motion',
+  },
+];
+
+const getStorage = (): Storage | undefined => {
+  if (typeof window === 'undefined' || !window.localStorage) return undefined;
+  return window.localStorage;
+};
+
+export const readAppSettings = (): AppSettings => {
+  const storage = getStorage();
+  if (!storage) {
+    return { ...DEFAULT_APP_SETTINGS };
+  }
+
+  const raw = storage.getItem(APP_SETTINGS_STORAGE_KEY);
+  if (!raw) return { ...DEFAULT_APP_SETTINGS };
+
+  try {
+    const parsed = JSON.parse(raw) as Partial<Record<AppSettingKey, unknown>>;
+    const normalized: AppSettings = { ...DEFAULT_APP_SETTINGS };
+    for (const key of Object.keys(DEFAULT_APP_SETTINGS) as AppSettingKey[]) {
+      if (typeof parsed[key] === 'boolean') {
+        normalized[key] = parsed[key] as boolean;
+      }
+    }
+    return normalized;
+  } catch {
+    return { ...DEFAULT_APP_SETTINGS };
+  }
+};
+
+export const persistAppSettings = (settings: AppSettings): void => {
+  const storage = getStorage();
+  if (!storage) return;
+  try {
+    storage.setItem(APP_SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+  } catch {
+    // Keep scene interactions resilient when storage is unavailable.
+  }
+};
