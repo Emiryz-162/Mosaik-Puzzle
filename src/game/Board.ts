@@ -8,6 +8,8 @@ import {
 import { getDefaultLevel } from '../levels/catalog';
 import type { LevelDefinition } from '../levels/types';
 
+const VERTICAL_GAP_EXTRA = 6;
+
 export class Board {
   private scene: Phaser.Scene;
   // tiles[layer][index] - layer 0 = top (smallest), layer N-1 = bottom (widest)
@@ -17,9 +19,9 @@ export class Board {
   private viewHeight: number = CANVAS_HEIGHT;
   private tileSize: number = TILE_SIZE;
   private tileGapX: number = TILE_GAP;
-  private tileGapY: number = TILE_GAP;
+  private tileGapY: number = TILE_GAP + VERTICAL_GAP_EXTRA;
   private tileStepX: number = Tile.getTemplateMetrics(TILE_SIZE).faceWidth + TILE_GAP;
-  private tileStepY: number = Tile.getTemplateMetrics(TILE_SIZE).faceHeight + TILE_GAP;
+  private tileStepY: number = Tile.getTemplateMetrics(TILE_SIZE).faceHeight + TILE_GAP + VERTICAL_GAP_EXTRA;
   private layoutRotationAngle: number = 0;
   private layoutHalfTurnParity: 0 | 1 = 0;
   private isRotatingLayout: boolean = false;
@@ -254,20 +256,27 @@ export class Board {
     const maxTileSizeFromWidth = Math.floor(availableWidth / Math.max(1, maxLayerSize));
     const maxTileSizeFromHeight = Math.floor(availableHeight / Math.max(1, maxLayerSize));
     let normalizedSize = Math.max(minTileSize, Math.min(maxTileSizeFromWidth, maxTileSizeFromHeight));
-    const gapX = 0;
-    const gapY = 0;
+    const gapCount = Math.max(0, maxLayerSize - 1);
+    let gapX = TILE_GAP;
+    let gapY = TILE_GAP + VERTICAL_GAP_EXTRA;
     const borderWidth = 1;
     let template = Tile.getTemplateMetrics(normalizedSize, borderWidth);
+    const fitsLayout = (): boolean => {
+      const totalWidth = template.faceWidth * maxLayerSize + gapX * gapCount;
+      const totalHeight = template.faceHeight * maxLayerSize + gapY * gapCount;
+      return totalWidth <= availableWidth && totalHeight <= availableHeight;
+    };
 
-    while (
-      normalizedSize > minTileSize &&
-      (
-        template.faceWidth * maxLayerSize > availableWidth ||
-        template.faceHeight * maxLayerSize > availableHeight
-      )
-    ) {
+    while (normalizedSize > minTileSize && !fitsLayout()) {
       normalizedSize--;
       template = Tile.getTemplateMetrics(normalizedSize, borderWidth);
+    }
+
+    if (!fitsLayout() && gapCount > 0) {
+      const maxGapX = Math.floor((availableWidth - template.faceWidth * maxLayerSize) / gapCount);
+      const maxGapY = Math.floor((availableHeight - template.faceHeight * maxLayerSize) / gapCount);
+      gapX = Math.max(0, Math.min(gapX, maxGapX));
+      gapY = Math.max(0, Math.min(gapY, maxGapY));
     }
 
     this.tileGapX = gapX;
