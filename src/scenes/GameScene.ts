@@ -195,8 +195,13 @@ export class GameScene extends Phaser.Scene {
   private stalemateOpen: boolean = false;
   private stalemateOverlay!: Phaser.GameObjects.Rectangle;
   private stalematePanel!: Phaser.GameObjects.Container;
+  private stalematePanelShadow!: Phaser.GameObjects.Rectangle;
   private stalematePanelBg!: Phaser.GameObjects.Rectangle;
+  private stalematePanelInner!: Phaser.GameObjects.Rectangle;
+  private stalemateAccentBar!: Phaser.GameObjects.Rectangle;
   private stalemateTitle!: Phaser.GameObjects.Text;
+  private stalemateSubtitle!: Phaser.GameObjects.Text;
+  private stalemateBodyText!: Phaser.GameObjects.Text;
   private stalemateRestartButton!: ActionButtonUI;
   private stalemateUndoButton!: ActionButtonUI;
   private stalemateExitButton!: ActionButtonUI;
@@ -204,10 +209,16 @@ export class GameScene extends Phaser.Scene {
   private levelCompleteOpen: boolean = false;
   private levelCompleteOverlay!: Phaser.GameObjects.Rectangle;
   private levelCompletePanel!: Phaser.GameObjects.Container;
+  private levelCompletePanelShadow!: Phaser.GameObjects.Rectangle;
   private levelCompletePanelBg!: Phaser.GameObjects.Rectangle;
+  private levelCompletePanelInner!: Phaser.GameObjects.Rectangle;
+  private levelCompleteAccentBar!: Phaser.GameObjects.Rectangle;
   private levelCompleteTitle!: Phaser.GameObjects.Text;
+  private levelCompleteSubtitle!: Phaser.GameObjects.Text;
+  private levelCompleteSummaryBg!: Phaser.GameObjects.Rectangle;
+  private levelCompleteSummaryInner!: Phaser.GameObjects.Rectangle;
+  private levelCompleteMovesLabel!: Phaser.GameObjects.Text;
   private levelCompleteMovesText!: Phaser.GameObjects.Text;
-  private levelCompleteScoreText!: Phaser.GameObjects.Text;
   private levelCompleteNextButton!: ActionButtonUI;
   private levelCompleteReplayButton!: ActionButtonUI;
   private levelCompleteMenuButton!: ActionButtonUI;
@@ -429,7 +440,7 @@ export class GameScene extends Phaser.Scene {
     recordLevelCompletion(this.activeLevel.id);
     const submittedScore = this.computeCompletionScore();
     this.submitFinalScore(submittedScore);
-    this.showLevelCompleteOverlay(submittedScore);
+    this.showLevelCompleteOverlay();
   }
 
   private isStalemate(): boolean {
@@ -599,10 +610,9 @@ export class GameScene extends Phaser.Scene {
     this.handleBackPressed();
   }
 
-  private showLevelCompleteOverlay(submittedScore: number): void {
+  private showLevelCompleteOverlay(): void {
     this.levelCompleteOpen = true;
-    this.levelCompleteMovesText.setText(`Moves: ${this.moveCount}`);
-    this.levelCompleteScoreText.setText(`Score: ${submittedScore}`);
+    this.levelCompleteMovesText.setText(`${this.moveCount}`);
 
     const hasNextLevel = this.activeLevelIndex < this.availableLevels.length - 1;
     this.setActionButtonEnabled(this.levelCompleteNextButton, hasNextLevel);
@@ -767,8 +777,37 @@ export class GameScene extends Phaser.Scene {
       this.settingsCloseIcon,
       this.stalemateOverlay,
       this.stalematePanel,
+      this.stalematePanelShadow,
+      this.stalematePanelBg,
+      this.stalematePanelInner,
+      this.stalemateAccentBar,
+      this.stalemateTitle,
+      this.stalemateSubtitle,
+      this.stalemateBodyText,
+      this.stalemateRestartButton.bg,
+      this.stalemateRestartButton.text,
+      this.stalemateUndoButton.bg,
+      this.stalemateUndoButton.text,
+      this.stalemateExitButton.bg,
+      this.stalemateExitButton.text,
       this.levelCompleteOverlay,
       this.levelCompletePanel,
+      this.levelCompletePanelShadow,
+      this.levelCompletePanelBg,
+      this.levelCompletePanelInner,
+      this.levelCompleteAccentBar,
+      this.levelCompleteTitle,
+      this.levelCompleteSubtitle,
+      this.levelCompleteSummaryBg,
+      this.levelCompleteSummaryInner,
+      this.levelCompleteMovesLabel,
+      this.levelCompleteMovesText,
+      this.levelCompleteNextButton.bg,
+      this.levelCompleteNextButton.text,
+      this.levelCompleteReplayButton.bg,
+      this.levelCompleteReplayButton.text,
+      this.levelCompleteMenuButton.bg,
+      this.levelCompleteMenuButton.text,
     ]);
     this.stalemateOpen = false;
     this.levelCompleteOpen = false;
@@ -923,26 +962,41 @@ export class GameScene extends Phaser.Scene {
       this.settingsCloseIcon,
     ]);
 
-    this.stalemateOverlay = this.add.rectangle(0, 0, 10, 10, 0x000000, 0.64)
+    this.stalemateOverlay = this.add.rectangle(0, 0, 10, 10, 0x060403, 0.74)
       .setDepth(520)
       .setVisible(false)
       .setAlpha(0)
       .setInteractive({ useHandCursor: true });
     this.stalematePanel = this.add.container(0, 0).setDepth(530).setVisible(false).setAlpha(0);
-    this.stalematePanelBg = this.add.rectangle(0, 0, 380, 320, this.theme.colors.ink700, 0.98)
-      .setStrokeStyle(2, this.theme.colors.gold, 0.88)
+    this.stalematePanelShadow = this.add.rectangle(0, 0, 380, 320, this.theme.colors.ink900, 0.42);
+    this.stalematePanelBg = this.add.rectangle(0, 0, 380, 320, this.theme.colors.ink700, 0.97)
+      .setStrokeStyle(2, this.theme.colors.gold, 0.9)
       .setInteractive();
-    this.stalemateTitle = this.add.text(0, 0, 'No Moves Left', {
-      fontFamily: this.theme.fonts.ui,
-      fontSize: '30px',
+    this.stalematePanelInner = this.add.rectangle(0, 0, 348, 286, 0x000000, 0)
+      .setStrokeStyle(1, this.theme.colors.paperDeep, 0.34);
+    this.stalemateAccentBar = this.add.rectangle(0, 0, 230, 6, this.theme.colors.gold, 0.8);
+    this.stalemateTitle = this.add.text(0, 0, 'No More Moves', {
+      fontFamily: this.theme.fonts.display,
+      fontSize: '34px',
       fontStyle: 'bold',
-      color: this.theme.text.light,
+      color: this.theme.text.accent,
       stroke: '#130d0c',
       strokeThickness: 3,
     }).setOrigin(0.5);
+    this.stalemateSubtitle = this.add.text(0, 0, 'Board is locked right now', {
+      fontFamily: this.theme.fonts.ui,
+      fontSize: '19px',
+      color: this.theme.text.light,
+    }).setOrigin(0.5);
+    this.stalemateBodyText = this.add.text(0, 0, 'Use Hint or Undo to reveal a fresh pair.', {
+      fontFamily: this.theme.fonts.ui,
+      fontSize: '17px',
+      color: this.theme.text.muted,
+      align: 'center',
+    }).setOrigin(0.5);
 
     this.stalemateRestartButton = this.createActionButton(
-      'Restart',
+      'Retry Level',
       () => this.handleStalemateRestartPressed(),
       this.theme.colors.indigo,
       this.theme.colors.gold,
@@ -950,7 +1004,7 @@ export class GameScene extends Phaser.Scene {
       this.theme.colors.paperDeep,
     );
     this.stalemateUndoButton = this.createActionButton(
-      'Undo +3',
+      'Use Undo (+3)',
       () => this.handleStalemateUndoPressed(),
       this.theme.colors.jade,
       this.theme.colors.gold,
@@ -972,8 +1026,13 @@ export class GameScene extends Phaser.Scene {
     ];
 
     this.stalematePanel.add([
+      this.stalematePanelShadow,
       this.stalematePanelBg,
+      this.stalematePanelInner,
+      this.stalemateAccentBar,
       this.stalemateTitle,
+      this.stalemateSubtitle,
+      this.stalemateBodyText,
       this.stalemateRestartButton.bg,
       this.stalemateRestartButton.text,
       this.stalemateUndoButton.bg,
@@ -982,32 +1041,49 @@ export class GameScene extends Phaser.Scene {
       this.stalemateExitButton.text,
     ]);
 
-    this.levelCompleteOverlay = this.add.rectangle(0, 0, 10, 10, 0x000000, 0.64)
+    this.levelCompleteOverlay = this.add.rectangle(0, 0, 10, 10, 0x060403, 0.74)
       .setDepth(540)
       .setVisible(false)
       .setAlpha(0)
       .setInteractive({ useHandCursor: true });
     this.levelCompletePanel = this.add.container(0, 0).setDepth(550).setVisible(false).setAlpha(0);
-    this.levelCompletePanelBg = this.add.rectangle(0, 0, 390, 360, this.theme.colors.ink700, 0.98)
-      .setStrokeStyle(2, this.theme.colors.gold, 0.88)
+    this.levelCompletePanelShadow = this.add.rectangle(0, 0, 390, 360, this.theme.colors.ink900, 0.42);
+    this.levelCompletePanelBg = this.add.rectangle(0, 0, 390, 360, this.theme.colors.ink700, 0.97)
+      .setStrokeStyle(2, this.theme.colors.gold, 0.9)
       .setInteractive();
+    this.levelCompletePanelInner = this.add.rectangle(0, 0, 360, 324, 0x000000, 0)
+      .setStrokeStyle(1, this.theme.colors.paperDeep, 0.34);
+    this.levelCompleteAccentBar = this.add.rectangle(0, 0, 244, 6, this.theme.colors.gold, 0.82);
     this.levelCompleteTitle = this.add.text(0, 0, 'Level Complete', {
-      fontFamily: this.theme.fonts.ui,
-      fontSize: '31px',
+      fontFamily: this.theme.fonts.display,
+      fontSize: '34px',
       fontStyle: 'bold',
-      color: this.theme.text.light,
+      color: this.theme.text.accent,
       stroke: '#130d0c',
       strokeThickness: 3,
     }).setOrigin(0.5);
-    this.levelCompleteMovesText = this.add.text(0, 0, 'Moves: 0', {
+    this.levelCompleteSubtitle = this.add.text(0, 0, 'Clean finish. Keep the rhythm.', {
       fontFamily: this.theme.fonts.ui,
-      fontSize: '22px',
+      fontSize: '19px',
       color: this.theme.text.light,
     }).setOrigin(0.5);
-    this.levelCompleteScoreText = this.add.text(0, 0, 'Score: 0', {
+    this.levelCompleteSummaryBg = this.add.rectangle(0, 0, 320, 120, this.theme.colors.lacquer, 0.62)
+      .setStrokeStyle(2, this.theme.colors.gold, 0.52);
+    this.levelCompleteSummaryInner = this.add.rectangle(0, 0, 300, 104, 0x000000, 0)
+      .setStrokeStyle(1, this.theme.colors.paperDeep, 0.36);
+    this.levelCompleteMovesLabel = this.add.text(0, 0, 'MOVES', {
       fontFamily: this.theme.fonts.ui,
-      fontSize: '18px',
+      fontSize: '15px',
       color: this.theme.text.muted,
+      fontStyle: 'bold',
+      align: 'center',
+    }).setOrigin(0.5);
+    this.levelCompleteMovesText = this.add.text(0, 0, '0', {
+      fontFamily: this.theme.fonts.display,
+      fontSize: '34px',
+      color: this.theme.text.light,
+      fontStyle: 'bold',
+      align: 'center',
     }).setOrigin(0.5);
 
     this.levelCompleteNextButton = this.createActionButton(
@@ -1019,7 +1095,7 @@ export class GameScene extends Phaser.Scene {
       this.theme.colors.paperDeep,
     );
     this.levelCompleteReplayButton = this.createActionButton(
-      'Replay',
+      'Replay Level',
       () => this.handleLevelCompleteReplayPressed(),
       this.theme.colors.indigo,
       this.theme.colors.gold,
@@ -1041,10 +1117,16 @@ export class GameScene extends Phaser.Scene {
     ];
 
     this.levelCompletePanel.add([
+      this.levelCompletePanelShadow,
       this.levelCompletePanelBg,
+      this.levelCompletePanelInner,
+      this.levelCompleteAccentBar,
       this.levelCompleteTitle,
+      this.levelCompleteSubtitle,
+      this.levelCompleteSummaryBg,
+      this.levelCompleteSummaryInner,
+      this.levelCompleteMovesLabel,
       this.levelCompleteMovesText,
-      this.levelCompleteScoreText,
       this.levelCompleteNextButton.bg,
       this.levelCompleteNextButton.text,
       this.levelCompleteReplayButton.bg,
@@ -1223,13 +1305,13 @@ export class GameScene extends Phaser.Scene {
     disabledFill: number,
     disabledStroke: number,
   ): ActionButtonUI {
-    const bg = this.add.rectangle(0, 0, 140, 42, enabledFill, 0.96)
-      .setStrokeStyle(2, enabledStroke, 1)
+    const bg = this.add.rectangle(0, 0, 140, 42, enabledFill, 0.94)
+      .setStrokeStyle(2, enabledStroke, 0.95)
       .setInteractive({ useHandCursor: true });
     const text = this.add.text(0, 0, labelText, {
       fontFamily: this.theme.fonts.ui,
       fontSize: '17px',
-      color: this.theme.text.light,
+      color: this.theme.text.warm,
       fontStyle: 'bold',
     }).setOrigin(0.5).setInteractive({ useHandCursor: true });
 
@@ -1239,10 +1321,29 @@ export class GameScene extends Phaser.Scene {
     bg.data?.set('disabledFill', disabledFill);
     bg.data?.set('disabledStroke', disabledStroke);
 
+    const applyHover = (hovered: boolean): void => {
+      if (!bg.input?.enabled) return;
+      bg.setFillStyle(enabledFill, hovered ? 1 : 0.94);
+      bg.setStrokeStyle(2, enabledStroke, hovered ? 1 : 0.95);
+      text.setColor(hovered ? this.theme.text.accent : this.theme.text.warm);
+    };
+
     const handlePress = (): void => {
       this.triggerHaptic('light');
+      this.tweens.add({
+        targets: [bg, text],
+        scaleX: 0.97,
+        scaleY: 0.97,
+        duration: 72,
+        yoyo: true,
+        ease: 'Sine.easeInOut',
+      });
       onPress();
     };
+    bg.on('pointerover', () => applyHover(true));
+    bg.on('pointerout', () => applyHover(false));
+    text.on('pointerover', () => applyHover(true));
+    text.on('pointerout', () => applyHover(false));
     bg.on('pointerdown', handlePress);
     text.on('pointerdown', handlePress);
     return { bg, text };
@@ -1255,19 +1356,21 @@ export class GameScene extends Phaser.Scene {
     const disabledStroke = button.bg.getData('disabledStroke') as number;
 
     if (enabled) {
-      button.bg.setFillStyle(enabledFill, 0.96);
-      button.bg.setStrokeStyle(2, enabledStroke, 1);
+      button.bg.setFillStyle(enabledFill, 0.94);
+      button.bg.setStrokeStyle(2, enabledStroke, 0.95);
       button.bg.setAlpha(1);
       button.text.setAlpha(1);
+      button.text.setColor(this.theme.text.warm);
       button.bg.setInteractive({ useHandCursor: true });
       button.text.setInteractive({ useHandCursor: true });
       return;
     }
 
-    button.bg.setFillStyle(disabledFill, 0.86);
-    button.bg.setStrokeStyle(2, disabledStroke, 1);
-    button.bg.setAlpha(0.94);
-    button.text.setAlpha(0.56);
+    button.bg.setFillStyle(disabledFill, 0.82);
+    button.bg.setStrokeStyle(2, disabledStroke, 0.72);
+    button.bg.setAlpha(0.92);
+    button.text.setAlpha(0.58);
+    button.text.setColor(this.theme.text.muted);
     button.bg.disableInteractive();
     button.text.disableInteractive();
   }
@@ -1683,54 +1786,211 @@ export class GameScene extends Phaser.Scene {
     }
     this.refreshSettingsRows(false);
 
-    const lockPanelWidth = Phaser.Math.Clamp(Math.round(width * 0.74), 290, 430);
-    const lockPanelHeight = Phaser.Math.Clamp(Math.round(height * 0.54), 260, 380);
-    this.stalematePanel.setPosition(width / 2, height / 2);
+    const lockPanelWidth = Phaser.Math.Clamp(
+      Math.round(width * (isNarrow ? 0.9 : 0.62)),
+      ui(320),
+      ui(560),
+    );
+    const lockPanelHeight = Phaser.Math.Clamp(
+      Math.round(height * (isShortViewport ? 0.62 : 0.52)),
+      ui(320),
+      ui(470),
+    );
+    const lockPanelMinY = Math.round(platformTopSafeInset + lockPanelHeight / 2 + ui(8));
+    const lockPanelMaxY = Math.round(height - lockPanelHeight / 2 - ui(12));
+    const lockPanelY = lockPanelMinY <= lockPanelMaxY
+      ? Phaser.Math.Clamp(Math.round(height / 2), lockPanelMinY, lockPanelMaxY)
+      : Math.round(height / 2);
+    this.stalematePanel.setPosition(width / 2, lockPanelY);
+    this.stalematePanelShadow.setPosition(ui(4), ui(6));
+    this.stalematePanelShadow.setSize(lockPanelWidth + ui(8), lockPanelHeight + ui(10));
+    this.stalematePanelShadow.setDisplaySize(lockPanelWidth + ui(8), lockPanelHeight + ui(10));
+    this.stalematePanelBg.setPosition(0, 0);
     this.stalematePanelBg.setSize(lockPanelWidth, lockPanelHeight);
     this.stalematePanelBg.setDisplaySize(lockPanelWidth, lockPanelHeight);
+    this.stalematePanelInner.setPosition(0, 0);
+    this.stalematePanelInner.setSize(lockPanelWidth - ui(20), lockPanelHeight - ui(20));
+    this.stalematePanelInner.setDisplaySize(lockPanelWidth - ui(20), lockPanelHeight - ui(20));
+    this.stalemateAccentBar.setPosition(0, -lockPanelHeight / 2 + ui(28));
+    this.stalemateAccentBar.setSize(lockPanelWidth * 0.58, ui(6));
+    this.stalemateAccentBar.setDisplaySize(lockPanelWidth * 0.58, ui(6));
 
-    this.stalemateTitle.setPosition(0, -lockPanelHeight / 2 + Math.round(lockPanelHeight * 0.18));
-    this.stalemateTitle.setFontSize(`${Phaser.Math.Clamp(Math.round(lockPanelHeight * 0.1), 24, 36)}px`);
+    const stalemateTitleY = -lockPanelHeight / 2 + Phaser.Math.Clamp(
+      Math.round(lockPanelHeight * 0.18),
+      ui(52),
+      ui(94),
+    );
+    this.stalemateTitle.setPosition(0, stalemateTitleY);
+    this.stalemateTitle.setFontSize(
+      `${Phaser.Math.Clamp(Math.round(lockPanelHeight * 0.095), ui(28), ui(44))}px`,
+    );
+    const stalemateSubtitleY = stalemateTitleY + Phaser.Math.Clamp(
+      Math.round(lockPanelHeight * 0.14),
+      ui(38),
+      ui(58),
+    );
+    this.stalemateSubtitle.setPosition(0, stalemateSubtitleY);
+    this.stalemateSubtitle.setFontSize(
+      `${Phaser.Math.Clamp(Math.round(lockPanelHeight * 0.048), ui(16), ui(24))}px`,
+    );
+    const stalemateBodyY = stalemateSubtitleY + Phaser.Math.Clamp(
+      Math.round(lockPanelHeight * 0.11),
+      ui(28),
+      ui(48),
+    );
+    this.stalemateBodyText.setPosition(0, stalemateBodyY);
+    this.stalemateBodyText.setFontSize(
+      `${Phaser.Math.Clamp(Math.round(lockPanelHeight * 0.043), ui(14), ui(22))}px`,
+    );
+    this.stalemateBodyText.setWordWrapWidth(Math.round(lockPanelWidth * 0.78), true);
 
-    const actionButtonWidth = Phaser.Math.Clamp(Math.round(lockPanelWidth * 0.62), 170, 240);
-    const actionButtonHeight = Phaser.Math.Clamp(Math.round(lockPanelHeight * 0.18), 42, 60);
-    const buttonStartY = -lockPanelHeight * 0.06 + actionButtonHeight;
-    const buttonGapY = actionButtonHeight + Phaser.Math.Clamp(Math.round(lockPanelHeight * 0.045), 10, 18);
+    const staleButtonRows = this.stalemateButtonOrder.length;
+    const staleActionTop = stalemateBodyY + Phaser.Math.Clamp(
+      Math.round(lockPanelHeight * 0.12),
+      ui(28),
+      ui(56),
+    );
+    const staleActionBottom = lockPanelHeight / 2 - Phaser.Math.Clamp(
+      Math.round(lockPanelHeight * 0.08),
+      ui(16),
+      ui(34),
+    );
+    const staleActionArea = Math.max(ui(126), staleActionBottom - staleActionTop);
+    const staleButtonGap = Phaser.Math.Clamp(Math.round(staleActionArea * 0.09), ui(8), ui(16));
+    const staleButtonHeight = Phaser.Math.Clamp(
+      Math.floor((staleActionArea - staleButtonGap * Math.max(0, staleButtonRows - 1)) / staleButtonRows),
+      ui(38),
+      ui(58),
+    );
+    const staleButtonWidth = Phaser.Math.Clamp(
+      Math.round(lockPanelWidth * 0.72),
+      ui(210),
+      ui(360),
+    );
+    const staleButtonStartY = staleActionTop + staleButtonHeight / 2;
     for (let i = 0; i < this.stalemateButtonOrder.length; i++) {
       const button = this.stalemateButtonOrder[i];
-      const y = buttonStartY + i * buttonGapY;
+      const y = staleButtonStartY + i * (staleButtonHeight + staleButtonGap);
       button.bg.setPosition(0, y);
-      button.bg.setSize(actionButtonWidth, actionButtonHeight);
-      button.bg.setDisplaySize(actionButtonWidth, actionButtonHeight);
+      button.bg.setSize(staleButtonWidth, staleButtonHeight);
+      button.bg.setDisplaySize(staleButtonWidth, staleButtonHeight);
       button.text.setPosition(0, y);
-      button.text.setFontSize(`${Phaser.Math.Clamp(Math.round(actionButtonHeight * 0.42), 15, 22)}px`);
+      button.text.setFontSize(`${Phaser.Math.Clamp(Math.round(staleButtonHeight * 0.4), ui(15), ui(24))}px`);
     }
 
-    const winPanelWidth = Phaser.Math.Clamp(Math.round(width * 0.74), 300, 460);
-    const winPanelHeight = Phaser.Math.Clamp(Math.round(height * 0.56), 280, 420);
-    this.levelCompletePanel.setPosition(width / 2, height / 2);
+    const winPanelWidth = Phaser.Math.Clamp(
+      Math.round(width * (isNarrow ? 0.92 : 0.68)),
+      ui(336),
+      ui(620),
+    );
+    const winPanelHeight = Phaser.Math.Clamp(
+      Math.round(height * (isShortViewport ? 0.74 : 0.62)),
+      ui(360),
+      ui(560),
+    );
+    const winPanelMinY = Math.round(platformTopSafeInset + winPanelHeight / 2 + ui(8));
+    const winPanelMaxY = Math.round(height - winPanelHeight / 2 - ui(12));
+    const winPanelY = winPanelMinY <= winPanelMaxY
+      ? Phaser.Math.Clamp(Math.round(height / 2), winPanelMinY, winPanelMaxY)
+      : Math.round(height / 2);
+    this.levelCompletePanel.setPosition(width / 2, winPanelY);
+    this.levelCompletePanelShadow.setPosition(ui(4), ui(6));
+    this.levelCompletePanelShadow.setSize(winPanelWidth + ui(8), winPanelHeight + ui(10));
+    this.levelCompletePanelShadow.setDisplaySize(winPanelWidth + ui(8), winPanelHeight + ui(10));
+    this.levelCompletePanelBg.setPosition(0, 0);
     this.levelCompletePanelBg.setSize(winPanelWidth, winPanelHeight);
     this.levelCompletePanelBg.setDisplaySize(winPanelWidth, winPanelHeight);
+    this.levelCompletePanelInner.setPosition(0, 0);
+    this.levelCompletePanelInner.setSize(winPanelWidth - ui(20), winPanelHeight - ui(20));
+    this.levelCompletePanelInner.setDisplaySize(winPanelWidth - ui(20), winPanelHeight - ui(20));
+    this.levelCompleteAccentBar.setPosition(0, -winPanelHeight / 2 + ui(30));
+    this.levelCompleteAccentBar.setSize(winPanelWidth * 0.6, ui(6));
+    this.levelCompleteAccentBar.setDisplaySize(winPanelWidth * 0.6, ui(6));
 
-    this.levelCompleteTitle.setPosition(0, -winPanelHeight / 2 + Math.round(winPanelHeight * 0.16));
-    this.levelCompleteTitle.setFontSize(`${Phaser.Math.Clamp(Math.round(winPanelHeight * 0.1), 24, 38)}px`);
-    this.levelCompleteMovesText.setPosition(0, -winPanelHeight / 2 + Math.round(winPanelHeight * 0.34));
-    this.levelCompleteMovesText.setFontSize(`${Phaser.Math.Clamp(Math.round(winPanelHeight * 0.08), 18, 30)}px`);
-    this.levelCompleteScoreText.setPosition(0, -winPanelHeight / 2 + Math.round(winPanelHeight * 0.45));
-    this.levelCompleteScoreText.setFontSize(`${Phaser.Math.Clamp(Math.round(winPanelHeight * 0.065), 15, 24)}px`);
+    const winTitleY = -winPanelHeight / 2 + Phaser.Math.Clamp(
+      Math.round(winPanelHeight * 0.16),
+      ui(52),
+      ui(98),
+    );
+    this.levelCompleteTitle.setPosition(0, winTitleY);
+    this.levelCompleteTitle.setFontSize(
+      `${Phaser.Math.Clamp(Math.round(winPanelHeight * 0.095), ui(28), ui(46))}px`,
+    );
+    const winSubtitleY = winTitleY + Phaser.Math.Clamp(
+      Math.round(winPanelHeight * 0.13),
+      ui(36),
+      ui(58),
+    );
+    this.levelCompleteSubtitle.setPosition(0, winSubtitleY);
+    this.levelCompleteSubtitle.setFontSize(
+      `${Phaser.Math.Clamp(Math.round(winPanelHeight * 0.045), ui(15), ui(23))}px`,
+    );
 
-    const winButtonWidth = Phaser.Math.Clamp(Math.round(winPanelWidth * 0.62), 170, 250);
-    const winButtonHeight = Phaser.Math.Clamp(Math.round(winPanelHeight * 0.16), 40, 58);
-    const winButtonStartY = -winPanelHeight * 0.02 + winButtonHeight;
-    const winButtonGapY = winButtonHeight + Phaser.Math.Clamp(Math.round(winPanelHeight * 0.04), 10, 18);
+    const summaryWidth = Phaser.Math.Clamp(
+      Math.round(winPanelWidth * 0.84),
+      ui(250),
+      ui(500),
+    );
+    const summaryHeight = Phaser.Math.Clamp(
+      Math.round(winPanelHeight * 0.26),
+      ui(112),
+      ui(170),
+    );
+    const summaryY = winSubtitleY + Phaser.Math.Clamp(
+      Math.round(winPanelHeight * 0.2),
+      ui(68),
+      ui(112),
+    );
+    this.levelCompleteSummaryBg.setPosition(0, summaryY);
+    this.levelCompleteSummaryBg.setSize(summaryWidth, summaryHeight);
+    this.levelCompleteSummaryBg.setDisplaySize(summaryWidth, summaryHeight);
+    this.levelCompleteSummaryInner.setPosition(0, summaryY);
+    this.levelCompleteSummaryInner.setSize(summaryWidth - ui(16), summaryHeight - ui(14));
+    this.levelCompleteSummaryInner.setDisplaySize(summaryWidth - ui(16), summaryHeight - ui(14));
+
+    const summaryLabelY = summaryY - Math.round(summaryHeight * 0.2);
+    const summaryValueY = summaryY + Math.round(summaryHeight * 0.14);
+    this.levelCompleteMovesLabel.setPosition(0, summaryLabelY);
+    this.levelCompleteMovesLabel.setFontSize(
+      `${Phaser.Math.Clamp(Math.round(summaryHeight * 0.18), ui(13), ui(20))}px`,
+    );
+    this.levelCompleteMovesText.setPosition(0, summaryValueY);
+    this.levelCompleteMovesText.setFontSize(
+      `${Phaser.Math.Clamp(Math.round(summaryHeight * 0.44), ui(26), ui(46))}px`,
+    );
+
+    const winButtonRows = this.levelCompleteButtonOrder.length;
+    const winActionTop = summaryY + summaryHeight / 2 + Phaser.Math.Clamp(
+      Math.round(winPanelHeight * 0.08),
+      ui(20),
+      ui(38),
+    );
+    const winActionBottom = winPanelHeight / 2 - Phaser.Math.Clamp(
+      Math.round(winPanelHeight * 0.08),
+      ui(16),
+      ui(34),
+    );
+    const winActionArea = Math.max(ui(132), winActionBottom - winActionTop);
+    const winButtonGap = Phaser.Math.Clamp(Math.round(winActionArea * 0.09), ui(8), ui(16));
+    const winButtonHeight = Phaser.Math.Clamp(
+      Math.floor((winActionArea - winButtonGap * Math.max(0, winButtonRows - 1)) / winButtonRows),
+      ui(38),
+      ui(56),
+    );
+    const winButtonWidth = Phaser.Math.Clamp(
+      Math.round(winPanelWidth * 0.74),
+      ui(220),
+      ui(380),
+    );
+    const winButtonStartY = winActionTop + winButtonHeight / 2;
     for (let i = 0; i < this.levelCompleteButtonOrder.length; i++) {
       const button = this.levelCompleteButtonOrder[i];
-      const y = winButtonStartY + i * winButtonGapY;
+      const y = winButtonStartY + i * (winButtonHeight + winButtonGap);
       button.bg.setPosition(0, y);
       button.bg.setSize(winButtonWidth, winButtonHeight);
       button.bg.setDisplaySize(winButtonWidth, winButtonHeight);
       button.text.setPosition(0, y);
-      button.text.setFontSize(`${Phaser.Math.Clamp(Math.round(winButtonHeight * 0.42), 15, 22)}px`);
+      button.text.setFontSize(`${Phaser.Math.Clamp(Math.round(winButtonHeight * 0.4), ui(15), ui(24))}px`);
     }
   }
 
