@@ -1,97 +1,387 @@
 import { TILE_TYPES } from '../config';
-import type { LevelDefinition, LevelDifficulty } from './types';
+import {
+  buildBlockerMapFromLayout,
+  getAccessibleTileIds,
+  parseLayoutLayers,
+} from './layout';
+import type { LevelDefinition, LevelDifficulty, RotationStepDegrees } from './types';
 import { validateLevelDefinition } from './validation';
 
 const LEVELS_PER_DIFFICULTY = 10;
 const TOTAL_LEVEL_COUNT = LEVELS_PER_DIFFICULTY * 3;
 
-type DifficultyTemplate = {
+type LevelBlueprint = {
+  name: string;
+  rotationStepDegrees: RotationStepDegrees;
+  layoutLayers: string[][];
+};
+
+const shape = (...rows: string[]): string[] => rows;
+
+const SHAPES = {
+  plus3: shape(
+    '.#.',
+    '###',
+    '.#.',
+  ),
+  ring3: shape(
+    '###',
+    '#.#',
+    '###',
+  ),
+  diamond5: shape(
+    '..#..',
+    '.###.',
+    '#####',
+    '.###.',
+    '..#..',
+  ),
+  ring5: shape(
+    '#####',
+    '#...#',
+    '#...#',
+    '#...#',
+    '#####',
+  ),
+  bow5: shape(
+    '##.##',
+    '.###.',
+    '..#..',
+    '.###.',
+    '##.##',
+  ),
+  star5: shape(
+    '#.#.#',
+    '.###.',
+    '#####',
+    '.###.',
+    '#.#.#',
+  ),
+  octagon5: shape(
+    '.###.',
+    '#####',
+    '#####',
+    '#####',
+    '.###.',
+  ),
+  full7: shape(
+    '#######',
+    '#######',
+    '#######',
+    '#######',
+    '#######',
+    '#######',
+    '#######',
+  ),
+  ring7: shape(
+    '#######',
+    '#.....#',
+    '#.....#',
+    '#.....#',
+    '#.....#',
+    '#.....#',
+    '#######',
+  ),
+  diamond7: shape(
+    '...#...',
+    '..###..',
+    '.#####.',
+    '#######',
+    '.#####.',
+    '..###..',
+    '...#...',
+  ),
+  pinwheel7: shape(
+    '..###..',
+    '.#####.',
+    '###.###',
+    '##...##',
+    '###.###',
+    '.#####.',
+    '..###..',
+  ),
+  gate7: shape(
+    '#######',
+    '###.###',
+    '##...##',
+    '#.....#',
+    '##...##',
+    '###.###',
+    '#######',
+  ),
+  braid7: shape(
+    '###.###',
+    '#######',
+    '.#####.',
+    '..###..',
+    '.#####.',
+    '#######',
+    '###.###',
+  ),
+  split7: shape(
+    '..###..',
+    '..###..',
+    '#######',
+    '###.###',
+    '#######',
+    '..###..',
+    '..###..',
+  ),
+  window7: shape(
+    '#######',
+    '#..#..#',
+    '#.###.#',
+    '###.###',
+    '#.###.#',
+    '#..#..#',
+    '#######',
+  ),
+  orbit7: shape(
+    '..###..',
+    '.##.##.',
+    '##...##',
+    '###.###',
+    '##...##',
+    '.##.##.',
+    '..###..',
+  ),
+  crown7: shape(
+    '###.###',
+    '#######',
+    '##...##',
+    '#.....#',
+    '##...##',
+    '#######',
+    '###.###',
+  ),
+  ring9: shape(
+    '#########',
+    '#.......#',
+    '#.......#',
+    '#.......#',
+    '#.......#',
+    '#.......#',
+    '#.......#',
+    '#.......#',
+    '#########',
+  ),
+  gate9: shape(
+    '#########',
+    '####.####',
+    '###...###',
+    '##.....##',
+    '#.......#',
+    '##.....##',
+    '###...###',
+    '####.####',
+    '#########',
+  ),
+  pillars9: shape(
+    '..#####..',
+    '.#######.',
+    '#########',
+    '###...###',
+    '###...###',
+    '###...###',
+    '#########',
+    '.#######.',
+    '..#####..',
+  ),
+  lattice9: shape(
+    '..#####..',
+    '.###.###.',
+    '###...###',
+    '####.####',
+    '####.####',
+    '####.####',
+    '###...###',
+    '.###.###.',
+    '..#####..',
+  ),
+} as const;
+
+const EASY_BLUEPRINTS: LevelBlueprint[] = [
+  {
+    name: 'Garden Steps',
+    rotationStepDegrees: 180,
+    layoutLayers: [SHAPES.diamond5, SHAPES.ring5, SHAPES.full7],
+  },
+  {
+    name: 'Bamboo Court',
+    rotationStepDegrees: 180,
+    layoutLayers: [SHAPES.ring3, SHAPES.ring5, SHAPES.ring7],
+  },
+  {
+    name: 'Koi Terrace',
+    rotationStepDegrees: 180,
+    layoutLayers: [SHAPES.plus3, SHAPES.star5, SHAPES.pinwheel7],
+  },
+  {
+    name: 'Petal Path',
+    rotationStepDegrees: 180,
+    layoutLayers: [SHAPES.diamond5, SHAPES.bow5, SHAPES.gate7],
+  },
+  {
+    name: 'Morning Tiles',
+    rotationStepDegrees: 90,
+    layoutLayers: [SHAPES.ring3, SHAPES.octagon5, SHAPES.diamond7],
+  },
+  {
+    name: 'Quiet Pond',
+    rotationStepDegrees: 180,
+    layoutLayers: [SHAPES.plus3, SHAPES.ring5, SHAPES.braid7],
+  },
+  {
+    name: 'Sunset Veranda',
+    rotationStepDegrees: 90,
+    layoutLayers: [SHAPES.diamond5, SHAPES.star5, SHAPES.split7],
+  },
+  {
+    name: 'Drift Garden',
+    rotationStepDegrees: 180,
+    layoutLayers: [SHAPES.ring3, SHAPES.ring5, SHAPES.window7],
+  },
+  {
+    name: 'Maple Walk',
+    rotationStepDegrees: 90,
+    layoutLayers: [SHAPES.plus3, SHAPES.octagon5, SHAPES.crown7],
+  },
+  {
+    name: 'Lotus Echo',
+    rotationStepDegrees: 180,
+    layoutLayers: [SHAPES.diamond5, SHAPES.bow5, SHAPES.pinwheel7],
+  },
+];
+
+const MEDIUM_BLUEPRINTS: LevelBlueprint[] = [
+  {
+    name: 'Lantern Grid',
+    rotationStepDegrees: 180,
+    layoutLayers: [SHAPES.ring3, SHAPES.ring5, SHAPES.ring7, SHAPES.ring9],
+  },
+  {
+    name: 'Autumn Arcade',
+    rotationStepDegrees: 180,
+    layoutLayers: [SHAPES.plus3, SHAPES.star5, SHAPES.orbit7, SHAPES.ring9],
+  },
+  {
+    name: 'Ripple Cross',
+    rotationStepDegrees: 180,
+    layoutLayers: [SHAPES.diamond5, SHAPES.bow5, SHAPES.pinwheel7, SHAPES.ring9],
+  },
+  {
+    name: 'Hidden Brook',
+    rotationStepDegrees: 90,
+    layoutLayers: [SHAPES.ring3, SHAPES.ring5, SHAPES.gate7, SHAPES.gate9],
+  },
+  {
+    name: 'Cinder Weave',
+    rotationStepDegrees: 90,
+    layoutLayers: [SHAPES.plus3, SHAPES.octagon5, SHAPES.crown7, SHAPES.lattice9],
+  },
+  {
+    name: 'Moon Corridor',
+    rotationStepDegrees: 180,
+    layoutLayers: [SHAPES.diamond5, SHAPES.star5, SHAPES.orbit7, SHAPES.pillars9],
+  },
+  {
+    name: 'Jade Mosaic',
+    rotationStepDegrees: 90,
+    layoutLayers: [SHAPES.ring3, SHAPES.ring5, SHAPES.pinwheel7, SHAPES.lattice9],
+  },
+  {
+    name: 'Cedar Turn',
+    rotationStepDegrees: 90,
+    layoutLayers: [SHAPES.diamond5, SHAPES.octagon5, SHAPES.ring7, SHAPES.gate9],
+  },
+  {
+    name: 'Horizon Knot',
+    rotationStepDegrees: 180,
+    layoutLayers: [SHAPES.plus3, SHAPES.star5, SHAPES.gate7, SHAPES.pillars9],
+  },
+  {
+    name: 'River Lattice',
+    rotationStepDegrees: 90,
+    layoutLayers: [SHAPES.diamond5, SHAPES.bow5, SHAPES.window7, SHAPES.lattice9],
+  },
+];
+
+const HARD_BLUEPRINTS: LevelBlueprint[] = [
+  {
+    name: 'Temple Spiral',
+    rotationStepDegrees: 180,
+    layoutLayers: [SHAPES.ring3, SHAPES.ring5, SHAPES.ring7, SHAPES.ring9, SHAPES.gate9],
+  },
+  {
+    name: 'Crimson Vault',
+    rotationStepDegrees: 90,
+    layoutLayers: [SHAPES.plus3, SHAPES.star5, SHAPES.orbit7, SHAPES.lattice9, SHAPES.gate9],
+  },
+  {
+    name: 'Obsidian Path',
+    rotationStepDegrees: 90,
+    layoutLayers: [SHAPES.diamond5, SHAPES.bow5, SHAPES.pinwheel7, SHAPES.pillars9, SHAPES.gate9],
+  },
+  {
+    name: 'Echo Chamber',
+    rotationStepDegrees: 90,
+    layoutLayers: [SHAPES.ring3, SHAPES.ring5, SHAPES.gate7, SHAPES.lattice9, SHAPES.pillars9],
+  },
+  {
+    name: 'Shifting Shrine',
+    rotationStepDegrees: 180,
+    layoutLayers: [SHAPES.diamond5, SHAPES.star5, SHAPES.orbit7, SHAPES.gate9, SHAPES.pillars9],
+  },
+  {
+    name: 'Night Atrium',
+    rotationStepDegrees: 90,
+    layoutLayers: [SHAPES.plus3, SHAPES.octagon5, SHAPES.pinwheel7, SHAPES.lattice9, SHAPES.gate9],
+  },
+  {
+    name: 'Frost Signal',
+    rotationStepDegrees: 90,
+    layoutLayers: [SHAPES.diamond5, SHAPES.bow5, SHAPES.gate7, SHAPES.pillars9, SHAPES.lattice9],
+  },
+  {
+    name: 'Ember Relay',
+    rotationStepDegrees: 180,
+    layoutLayers: [SHAPES.ring3, SHAPES.ring5, SHAPES.pinwheel7, SHAPES.gate9, SHAPES.lattice9],
+  },
+  {
+    name: 'Silent Axis',
+    rotationStepDegrees: 90,
+    layoutLayers: [SHAPES.diamond5, SHAPES.star5, SHAPES.window7, SHAPES.lattice9, SHAPES.pillars9],
+  },
+  {
+    name: 'Final Prism',
+    rotationStepDegrees: 90,
+    layoutLayers: [SHAPES.ring3, SHAPES.ring5, SHAPES.pinwheel7, SHAPES.pillars9, SHAPES.gate9],
+  },
+];
+
+const LEVEL_BLUEPRINTS_BY_DIFFICULTY: Array<{
   difficulty: LevelDifficulty;
   idPrefix: string;
-  names: string[];
-  layerSizes: number[];
-  tilePool: string[];
-  pairStep: number;
-  levelStep: number;
-  phaseStep: number;
-  seedStep: number;
-};
-
-type PositionedTile = {
-  id: number;
-  layer: number;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-};
-
-const DIFFICULTY_TEMPLATES: DifficultyTemplate[] = [
+  levels: LevelBlueprint[];
+  seedBase: number;
+}> = [
   {
     difficulty: 'easy',
     idPrefix: 'oasis_easy',
-    names: [
-      'Garden Steps',
-      'Bamboo Court',
-      'Koi Terrace',
-      'Petal Path',
-      'Morning Tiles',
-      'Quiet Pond',
-      'Sunset Veranda',
-      'Drift Garden',
-      'Maple Walk',
-      'Lotus Echo',
-    ],
-    layerSizes: [3, 4, 5],
-    tilePool: TILE_TYPES.slice(),
-    pairStep: 3,
-    levelStep: 2,
-    phaseStep: 3,
-    seedStep: 5,
+    levels: EASY_BLUEPRINTS,
+    seedBase: 11,
   },
   {
     difficulty: 'medium',
     idPrefix: 'oasis_medium',
-    names: [
-      'Lantern Grid',
-      'Autumn Arcade',
-      'Ripple Cross',
-      'Hidden Brook',
-      'Cinder Weave',
-      'Moon Corridor',
-      'Jade Mosaic',
-      'Cedar Turn',
-      'Horizon Knot',
-      'River Lattice',
-    ],
-    layerSizes: [2, 3, 4, 5],
-    tilePool: TILE_TYPES.slice(),
-    pairStep: 5,
-    levelStep: 3,
-    phaseStep: 4,
-    seedStep: 7,
+    levels: MEDIUM_BLUEPRINTS,
+    seedBase: 37,
   },
   {
     difficulty: 'hard',
     idPrefix: 'oasis_hard',
-    names: [
-      'Temple Spiral',
-      'Crimson Vault',
-      'Obsidian Path',
-      'Echo Chamber',
-      'Shifting Shrine',
-      'Night Atrium',
-      'Frost Signal',
-      'Ember Relay',
-      'Silent Axis',
-      'Final Prism',
-    ],
-    layerSizes: [2, 3, 4, 5, 6],
-    tilePool: TILE_TYPES.slice(),
-    pairStep: 7,
-    levelStep: 5,
-    phaseStep: 5,
-    seedStep: 11,
+    levels: HARD_BLUEPRINTS,
+    seedBase: 71,
   },
 ];
 
@@ -118,23 +408,27 @@ export function getDefaultLevel(): LevelDefinition {
 function buildLevelCatalog(): LevelDefinition[] {
   const levels: LevelDefinition[] = [];
 
-  for (const template of DIFFICULTY_TEMPLATES) {
-    if (template.names.length !== LEVELS_PER_DIFFICULTY) {
+  for (const difficultyBlueprints of LEVEL_BLUEPRINTS_BY_DIFFICULTY) {
+    if (difficultyBlueprints.levels.length !== LEVELS_PER_DIFFICULTY) {
       throw new Error(
-        `Difficulty template "${template.difficulty}" has ${template.names.length} names, expected ${LEVELS_PER_DIFFICULTY}.`,
+        `Difficulty ${difficultyBlueprints.difficulty} has ${difficultyBlueprints.levels.length} levels, expected ${LEVELS_PER_DIFFICULTY}.`,
       );
     }
 
-    for (let index = 0; index < LEVELS_PER_DIFFICULTY; index++) {
+    for (let index = 0; index < difficultyBlueprints.levels.length; index++) {
+      const blueprint = difficultyBlueprints.levels[index];
       const levelNumber = String(index + 1).padStart(3, '0');
-      const solutionPath = createAccessibleSolutionPath(template.layerSizes, index, template.seedStep);
-      const tileTypesById = createTileTypesByVariant(template, solutionPath, index);
+      const levelId = `${difficultyBlueprints.idPrefix}_${levelNumber}`;
+      const seed = difficultyBlueprints.seedBase + index * 17;
+      const solutionPath = createAccessibleSolutionPath(levelId, blueprint.layoutLayers, seed);
+      const tileTypesById = createTileTypesByVariant(solutionPath, seed);
 
       levels.push({
-        id: `${template.idPrefix}_${levelNumber}`,
-        name: template.names[index],
-        difficulty: template.difficulty,
-        layerSizes: template.layerSizes.slice(),
+        id: levelId,
+        name: blueprint.name,
+        difficulty: difficultyBlueprints.difficulty,
+        rotationStepDegrees: blueprint.rotationStepDegrees,
+        layoutLayers: blueprint.layoutLayers.map(layer => layer.slice()),
         tileTypesById,
         solutionPath,
       });
@@ -149,35 +443,36 @@ function buildLevelCatalog(): LevelDefinition[] {
 }
 
 function createTileTypesByVariant(
-  template: DifficultyTemplate,
   solutionPath: Array<[number, number]>,
-  variantIndex: number,
+  variantSeed: number,
 ): string[] {
-  const pool = template.tilePool;
-  if (pool.length === 0) {
-    throw new Error(`Difficulty template "${template.difficulty}" has empty tile pool.`);
+  const pool = TILE_TYPES.slice();
+  const poolSize = pool.length;
+  if (poolSize === 0) {
+    throw new Error('Tile type pool is empty.');
   }
 
-  const tileTypesById = new Array<string>(solutionPath.length * 2).fill(pool[0]);
-  const poolSize = pool.length;
+  const pairCount = solutionPath.length;
+  if (pairCount < poolSize) {
+    throw new Error(`Level generated with ${pairCount} pairs; minimum ${poolSize} is required.`);
+  }
 
-  for (let pairIndex = 0; pairIndex < solutionPath.length; pairIndex++) {
+  const stride = [3, 5, 7][variantSeed % 3];
+  const tileTypesById = new Array<string>(pairCount * 2).fill(pool[0]);
+
+  for (let pairIndex = 0; pairIndex < pairCount; pairIndex++) {
+    let poolIndex: number;
+    if (pairIndex < poolSize) {
+      poolIndex = normalizeModulo(variantSeed + pairIndex * stride, poolSize);
+    } else {
+      poolIndex = normalizeModulo(
+        variantSeed * 2 + pairIndex * stride + Math.floor(pairIndex / 3),
+        poolSize,
+      );
+    }
+
+    const tileType = pool[poolIndex];
     const [firstTileId, secondTileId] = solutionPath[pairIndex];
-    const phaseBias = Math.floor(pairIndex / template.phaseStep);
-    const idBias = (firstTileId + secondTileId + variantIndex) % poolSize;
-    const rawPoolIndex =
-      pairIndex * template.pairStep +
-      variantIndex * template.levelStep +
-      phaseBias +
-      idBias;
-
-    const normalizedPoolIndex = normalizeModulo(rawPoolIndex, poolSize);
-    const mirroredPoolIndex =
-      variantIndex % 2 === 0
-        ? normalizedPoolIndex
-        : normalizeModulo(poolSize - 1 - normalizedPoolIndex, poolSize);
-    const tileType = pool[mirroredPoolIndex];
-
     tileTypesById[firstTileId] = tileType;
     tileTypesById[secondTileId] = tileType;
   }
@@ -186,14 +481,14 @@ function createTileTypesByVariant(
 }
 
 function createAccessibleSolutionPath(
-  layerSizes: number[],
-  variantIndex: number,
-  seedStep: number,
+  levelId: string,
+  layoutLayers: string[][],
+  variantSeed: number,
 ): Array<[number, number]> {
-  const positionedTiles = buildPositionedTiles(layerSizes);
-  const blockers = buildBlockerMap(positionedTiles);
-  const totalTileCount = positionedTiles.length;
-  const maxAttempts = 12;
+  const parsedLayout = parseLayoutLayers(levelId, layoutLayers);
+  const blockers = buildBlockerMapFromLayout(parsedLayout);
+  const totalTileCount = parsedLayout.tiles.length;
+  const maxAttempts = 96;
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     const remaining = new Set<number>(Array.from({ length: totalTileCount }, (_, i) => i));
@@ -201,17 +496,19 @@ function createAccessibleSolutionPath(
 
     while (remaining.size > 0) {
       const accessible = getAccessibleTileIds(remaining, blockers);
-      if (accessible.length < 2) break;
+      if (accessible.length < 2) {
+        break;
+      }
 
       const firstIndex = normalizeModulo(
-        variantIndex * seedStep + solutionPath.length * 3 + attempt * 5,
+        variantSeed + solutionPath.length * 3 + attempt * 11,
         accessible.length,
       );
       const firstTileId = accessible[firstIndex];
       accessible.splice(firstIndex, 1);
 
       const secondIndex = normalizeModulo(
-        variantIndex * (seedStep + 2) + solutionPath.length * 5 + firstTileId + attempt * 7,
+        variantSeed * 3 + solutionPath.length * 5 + firstTileId + attempt * 13,
         accessible.length,
       );
       const secondTileId = accessible[secondIndex];
@@ -226,104 +523,7 @@ function createAccessibleSolutionPath(
     }
   }
 
-  throw new Error(
-    `Could not generate a valid solution path for layer sizes [${layerSizes.join(', ')}] (variant ${variantIndex}).`,
-  );
-}
-
-function getAccessibleTileIds(
-  remaining: Set<number>,
-  blockers: Map<number, Set<number>>,
-): number[] {
-  const accessible: number[] = [];
-  const sortedRemaining = Array.from(remaining).sort((a, b) => a - b);
-
-  for (const tileId of sortedRemaining) {
-    const tileBlockers = blockers.get(tileId) ?? new Set<number>();
-    let isAccessible = true;
-    for (const blockerId of tileBlockers) {
-      if (remaining.has(blockerId)) {
-        isAccessible = false;
-        break;
-      }
-    }
-    if (isAccessible) accessible.push(tileId);
-  }
-
-  return accessible;
-}
-
-function buildPositionedTiles(layerSizes: number[]): PositionedTile[] {
-  const positioned: PositionedTile[] = [];
-  const step = 1;
-  const boardCenterX = 0;
-  const boardCenterY = 0;
-  const width = 1;
-  const height = 1;
-  let tileId = 0;
-
-  for (let layer = 0; layer < layerSizes.length; layer++) {
-    const size = layerSizes[layer];
-    const layerPixelWidth = size * step;
-    const layerPixelHeight = size * step;
-    const startX = boardCenterX - layerPixelWidth / 2 + step / 2;
-    const startY = boardCenterY - layerPixelHeight / 2 + step / 2;
-
-    for (let gridY = 0; gridY < size; gridY++) {
-      for (let gridX = 0; gridX < size; gridX++) {
-        positioned.push({
-          id: tileId++,
-          layer,
-          x: startX + gridX * step,
-          y: startY + gridY * step,
-          width,
-          height,
-        });
-      }
-    }
-  }
-
-  return positioned;
-}
-
-function buildBlockerMap(positionedTiles: PositionedTile[]): Map<number, Set<number>> {
-  const blockers = new Map<number, Set<number>>();
-  for (const tile of positionedTiles) {
-    blockers.set(tile.id, new Set<number>());
-  }
-
-  for (const lower of positionedTiles) {
-    const lowerBlockers = blockers.get(lower.id)!;
-    for (const upper of positionedTiles) {
-      if (upper.id === lower.id) continue;
-      if (upper.layer >= lower.layer) continue;
-      if (overlaps(upper, lower)) {
-        lowerBlockers.add(upper.id);
-      }
-    }
-  }
-
-  return blockers;
-}
-
-function overlaps(a: PositionedTile, b: PositionedTile): boolean {
-  const overlapPadding = 0.0001;
-  const halfWidthA = a.width / 2;
-  const halfHeightA = a.height / 2;
-  const halfWidthB = b.width / 2;
-  const halfHeightB = b.height / 2;
-
-  const aLeft = a.x - halfWidthA - overlapPadding;
-  const aRight = a.x + halfWidthA + overlapPadding;
-  const aTop = a.y - halfHeightA - overlapPadding;
-  const aBottom = a.y + halfHeightA + overlapPadding;
-
-  const bLeft = b.x - halfWidthB - overlapPadding;
-  const bRight = b.x + halfWidthB + overlapPadding;
-  const bTop = b.y - halfHeightB - overlapPadding;
-  const bBottom = b.y + halfHeightB + overlapPadding;
-
-  return aLeft < bRight && aRight > bLeft && aTop < bBottom && aBottom > bTop;
+  throw new Error(`Could not generate a full accessible solution path for level ${levelId}.`);
 }
 
 function normalizeModulo(value: number, mod: number): number {

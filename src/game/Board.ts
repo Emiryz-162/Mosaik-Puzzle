@@ -7,6 +7,7 @@ import {
 } from '../config';
 import { getDefaultLevel } from '../levels/catalog';
 import type { LevelDefinition } from '../levels/types';
+import { parseLayoutLayers, type LayerBounds } from '../levels/layout';
 
 const VERTICAL_GAP_EXTRA = 6;
 
@@ -29,9 +30,11 @@ export class Board {
   private tileGapY: number = TILE_GAP + VERTICAL_GAP_EXTRA;
   private tileStepX: number = Tile.getTemplateMetrics(TILE_SIZE).faceWidth + TILE_GAP;
   private tileStepY: number = Tile.getTemplateMetrics(TILE_SIZE).faceHeight + TILE_GAP + VERTICAL_GAP_EXTRA;
-  private layerSizes: number[] = [];
+  private layerBounds: LayerBounds[] = [];
+  private maxLayerWidth: number = 1;
+  private maxLayerHeight: number = 1;
   private layoutRotationAngle: number = 0;
-  private layoutHalfTurnParity: 0 | 1 = 0;
+  private layoutQuarterTurn: 0 | 1 | 2 | 3 = 0;
   private isRotatingLayout: boolean = false;
   private layoutRotationTween?: Phaser.Tweens.Tween;
   private playfieldBounds?: BoardPlayfieldBounds;
@@ -48,34 +51,29 @@ export class Board {
   ): void {
     this.viewWidth = viewWidth;
     this.viewHeight = viewHeight;
-    this.layerSizes = levelDefinition.layerSizes.slice();
-    if (this.layerSizes.length === 0) {
-      throw new Error(`Level ${levelDefinition.id} has no layers.`);
-    }
+    const parsedLayout = parseLayoutLayers(levelDefinition.id, levelDefinition.layoutLayers);
+    this.layerBounds = parsedLayout.layerBounds.slice();
+    this.maxLayerWidth = Math.max(1, parsedLayout.maxLayerWidth);
+    this.maxLayerHeight = Math.max(1, parsedLayout.maxLayerHeight);
     this.layoutRotationTween?.remove();
     this.layoutRotationTween = undefined;
     this.layoutRotationAngle = 0;
-    this.layoutHalfTurnParity = 0;
+    this.layoutQuarterTurn = 0;
     this.isRotatingLayout = false;
 
-    this.tiles = [];
-    let idCounter = 0;
-
-    for (let L = 0; L < this.layerSizes.length; L++) {
-      const layerTiles: Tile[] = [];
-      const size = this.layerSizes[L];
-
-      for (let gy = 0; gy < size; gy++) {
-        for (let gx = 0; gx < size; gx++) {
-          const tile = this.createBaseTileModel(idCounter++, L, gx, gy, this.layerSizes.length);
-
-          tile.on('pointerdown', () => this.onTileClick(tile));
-          layerTiles.push(tile);
-        }
-      }
-
-      this.tiles.push(layerTiles);
-    }
+    this.tiles = parsedLayout.tilesByLayer.map((layerTiles, layerIndex) =>
+      layerTiles.map((layoutTile) => {
+        const tile = this.createBaseTileModel(
+          layoutTile.id,
+          layerIndex,
+          layoutTile.gridX,
+          layoutTile.gridY,
+          parsedLayout.tilesByLayer.length,
+        );
+        tile.on('pointerdown', () => this.onTileClick(tile));
+        return tile;
+      }),
+    );
 
     this.applyLevelDefinition(levelDefinition);
     this.refreshAccessibility();
@@ -228,13 +226,18 @@ export class Board {
     return undefined;
   }
 
-  rotateLayoutByHalfTurn(duration: number, onComplete?: () => void): boolean {
+  rotateLayoutByQuarterTurns(
+    quarterTurns: number,
+    duration: number,
+    onComplete?: () => void,
+  ): boolean {
     if (this.isRotatingLayout) return false;
+    const normalizedTurns = normalizeQuarterTurns(quarterTurns);
+    if (normalizedTurns === 0) return false;
 
     this.isRotatingLayout = true;
-    const nextParity: 0 | 1 = this.layoutHalfTurnParity === 0 ? 1 : 0;
     const startAngle = this.layoutRotationAngle;
-    const endAngle = startAngle + Math.PI;
+    const endAngle = startAngle + normalizedTurns * (Math.PI / 2);
     const rotationState = { angle: startAngle };
 
     this.layoutRotationTween?.remove();
@@ -249,8 +252,8 @@ export class Board {
       },
       onComplete: () => {
         this.layoutRotationTween = undefined;
-        this.layoutHalfTurnParity = nextParity;
-        this.layoutRotationAngle = this.layoutHalfTurnParity === 0 ? 0 : Math.PI;
+        this.layoutQuarterTurn = normalizeQuarterTurnIndex(this.layoutQuarterTurn + normalizedTurns);
+        this.layoutRotationAngle = this.layoutQuarterTurn * (Math.PI / 2);
         this.layoutTiles();
         this.refreshAccessibility();
         this.isRotatingLayout = false;
@@ -262,7 +265,7 @@ export class Board {
   }
 
   private applyLevelDefinition(levelDefinition: LevelDefinition): void {
-    const expectedTileCount = this.layerSizes.reduce((sum, size) => sum + size * size, 0);
+    const expectedTileCount = this.tiles.reduce((sum, layer) => sum + layer.length, 0);
     if (levelDefinition.tileTypesById.length !== expectedTileCount) {
       throw new Error(
         `Level ${levelDefinition.id} has ${levelDefinition.tileTypesById.length} tiles, expected ${expectedTileCount}.`,
@@ -279,7 +282,6 @@ export class Board {
   }
 
   private layoutTiles(onTileLaidOut?: (tile: Tile) => void): void {
-    const maxLayerSize = Math.max(...this.layerSizes);
     const areaX = this.playfieldBounds?.x ?? 0;
     const areaY = this.playfieldBounds?.y ?? 0;
     const areaWidth = this.playfieldBounds?.width ?? this.viewWidth;
@@ -289,17 +291,18 @@ export class Board {
     const availableWidth = Math.max(120, areaWidth - horizontalPadding * 2);
     const availableHeight = Math.max(120, areaHeight - verticalPadding * 2);
     const minTileSize = 22;
-    const maxTileSizeFromWidth = Math.floor(availableWidth / Math.max(1, maxLayerSize));
-    const maxTileSizeFromHeight = Math.floor(availableHeight / Math.max(1, maxLayerSize));
+    const maxTileSizeFromWidth = Math.floor(availableWidth / Math.max(1, this.maxLayerWidth));
+    const maxTileSizeFromHeight = Math.floor(availableHeight / Math.max(1, this.maxLayerHeight));
     let normalizedSize = Math.max(minTileSize, Math.min(maxTileSizeFromWidth, maxTileSizeFromHeight));
-    const gapCount = Math.max(0, maxLayerSize - 1);
+    const widthGapCount = Math.max(0, this.maxLayerWidth - 1);
+    const heightGapCount = Math.max(0, this.maxLayerHeight - 1);
     let gapX = TILE_GAP;
     let gapY = TILE_GAP + VERTICAL_GAP_EXTRA;
     const borderWidth = 1;
     let template = Tile.getTemplateMetrics(normalizedSize, borderWidth);
     const fitsLayout = (): boolean => {
-      const totalWidth = template.faceWidth * maxLayerSize + gapX * gapCount;
-      const totalHeight = template.faceHeight * maxLayerSize + gapY * gapCount;
+      const totalWidth = template.faceWidth * this.maxLayerWidth + gapX * widthGapCount;
+      const totalHeight = template.faceHeight * this.maxLayerHeight + gapY * heightGapCount;
       return totalWidth <= availableWidth && totalHeight <= availableHeight;
     };
 
@@ -308,11 +311,15 @@ export class Board {
       template = Tile.getTemplateMetrics(normalizedSize, borderWidth);
     }
 
-    if (!fitsLayout() && gapCount > 0) {
-      const maxGapX = Math.floor((availableWidth - template.faceWidth * maxLayerSize) / gapCount);
-      const maxGapY = Math.floor((availableHeight - template.faceHeight * maxLayerSize) / gapCount);
-      gapX = Math.max(0, Math.min(gapX, maxGapX));
-      gapY = Math.max(0, Math.min(gapY, maxGapY));
+    if (!fitsLayout()) {
+      if (widthGapCount > 0) {
+        const maxGapX = Math.floor((availableWidth - template.faceWidth * this.maxLayerWidth) / widthGapCount);
+        gapX = Math.max(0, Math.min(gapX, maxGapX));
+      }
+      if (heightGapCount > 0) {
+        const maxGapY = Math.floor((availableHeight - template.faceHeight * this.maxLayerHeight) / heightGapCount);
+        gapY = Math.max(0, Math.min(gapY, maxGapY));
+      }
     }
 
     this.tileGapX = gapX;
@@ -324,17 +331,13 @@ export class Board {
     const boardCenterX = areaX + areaWidth / 2;
     const boardCenterY = areaY + areaHeight / 2;
 
-    for (let L = 0; L < this.layerSizes.length; L++) {
-      const sizeInTiles = this.layerSizes[L];
+    for (let L = 0; L < this.layerBounds.length; L++) {
+      const bounds = this.layerBounds[L];
       const layerTiles = this.tiles[L] ?? [];
-      const layerPixelWidth = sizeInTiles * this.tileStepX;
-      const layerPixelHeight = sizeInTiles * this.tileStepY;
-      const startX = boardCenterX - layerPixelWidth / 2 + this.tileStepX / 2;
-      const startY = boardCenterY - layerPixelHeight / 2 + this.tileStepY / 2;
 
       for (const tile of layerTiles) {
-        const baseX = startX + tile.gridX * this.tileStepX;
-        const baseY = startY + tile.gridY * this.tileStepY;
+        const baseX = boardCenterX + (tile.gridX - bounds.centerX) * this.tileStepX;
+        const baseY = boardCenterY + (tile.gridY - bounds.centerY) * this.tileStepY;
         const [worldX, worldY] = this.rotatePointAround(
           baseX,
           baseY,
@@ -389,17 +392,23 @@ export class Board {
   }
 
   private refreshExtrusionVisibility(): void {
-    // When layout is half-turned, screen-right/screen-bottom neighbors map to inverse grid directions.
-    const rightNeighborOffsetX = this.layoutHalfTurnParity === 0 ? 1 : -1;
-    const bottomNeighborOffsetY = this.layoutHalfTurnParity === 0 ? 1 : -1;
+    const { rightOffsetX, rightOffsetY, bottomOffsetX, bottomOffsetY } = this.getScreenDirectionOffsets();
 
     for (let layerIndex = 0; layerIndex < this.tiles.length; layerIndex++) {
       const layer = this.tiles[layerIndex];
       for (const tile of layer) {
         if (tile.isRemoved) continue;
 
-        const hasBottomNeighbor = this.hasTileAt(layerIndex, tile.gridX, tile.gridY + bottomNeighborOffsetY);
-        const hasRightNeighbor = this.hasTileAt(layerIndex, tile.gridX + rightNeighborOffsetX, tile.gridY);
+        const hasBottomNeighbor = this.hasTileAt(
+          layerIndex,
+          tile.gridX + bottomOffsetX,
+          tile.gridY + bottomOffsetY,
+        );
+        const hasRightNeighbor = this.hasTileAt(
+          layerIndex,
+          tile.gridX + rightOffsetX,
+          tile.gridY + rightOffsetY,
+        );
         const rightTopCoveredByUpper = this.hasUpperCoverAtRightTop(tile);
         // Keep top-face borders wrapping onto right faces; only suppress if physically covered.
         const showRightTopEdge = !rightTopCoveredByUpper;
@@ -461,6 +470,26 @@ export class Board {
     );
   }
 
+  private getScreenDirectionOffsets(): {
+    rightOffsetX: number;
+    rightOffsetY: number;
+    bottomOffsetX: number;
+    bottomOffsetY: number;
+  } {
+    switch (this.layoutQuarterTurn) {
+      case 0:
+        return { rightOffsetX: 1, rightOffsetY: 0, bottomOffsetX: 0, bottomOffsetY: 1 };
+      case 1:
+        return { rightOffsetX: 0, rightOffsetY: -1, bottomOffsetX: 1, bottomOffsetY: 0 };
+      case 2:
+        return { rightOffsetX: -1, rightOffsetY: 0, bottomOffsetX: 0, bottomOffsetY: -1 };
+      case 3:
+        return { rightOffsetX: 0, rightOffsetY: 1, bottomOffsetX: -1, bottomOffsetY: 0 };
+      default:
+        return { rightOffsetX: 1, rightOffsetY: 0, bottomOffsetX: 0, bottomOffsetY: 1 };
+    }
+  }
+
   private getActiveTiles(): Tile[] {
     return this.tiles.flat().filter(tile => !tile.isRemoved);
   }
@@ -485,4 +514,13 @@ export class Board {
 
     return aLeft < bRight && aRight > bLeft && aTop < bBottom && aBottom > bTop;
   }
+}
+
+function normalizeQuarterTurns(value: number): 0 | 1 | 2 | 3 {
+  const normalized = ((Math.round(value) % 4) + 4) % 4;
+  return normalized as 0 | 1 | 2 | 3;
+}
+
+function normalizeQuarterTurnIndex(value: number): 0 | 1 | 2 | 3 {
+  return normalizeQuarterTurns(value);
 }

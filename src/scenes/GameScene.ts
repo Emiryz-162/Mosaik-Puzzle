@@ -810,7 +810,8 @@ export class GameScene extends Phaser.Scene {
     this.playRotationTelegraph(() => {
       this.playSfx(SFX_ASSETS.boardRotate);
       this.triggerHaptic('heavy');
-      const started = this.board.rotateLayoutByHalfTurn(ROTATION_ANIM_DURATION, () => {
+      const quarterTurns = this.activeLevel.rotationStepDegrees === 90 ? 1 : 2;
+      const started = this.board.rotateLayoutByQuarterTurns(quarterTurns, ROTATION_ANIM_DURATION, () => {
         this.rotationInProgress = false;
         this.input.enabled = !this.hintInProgress;
         this.syncUndoButtonState();
