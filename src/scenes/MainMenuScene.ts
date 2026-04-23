@@ -43,10 +43,16 @@ type LevelListRowUI = {
 
 type SettingsRowUI = {
   key: MenuSettingKey;
+  rowBg: Phaser.GameObjects.Rectangle;
   label: Phaser.GameObjects.Text;
-  description: Phaser.GameObjects.Text;
-  toggleBg: Phaser.GameObjects.Rectangle;
-  toggleText: Phaser.GameObjects.Text;
+  switchZone: Phaser.GameObjects.Zone;
+  switchTrackBody: Phaser.GameObjects.Rectangle;
+  switchTrackLeftCap: Phaser.GameObjects.Arc;
+  switchTrackRightCap: Phaser.GameObjects.Arc;
+  switchKnobShadow: Phaser.GameObjects.Arc;
+  switchKnob: Phaser.GameObjects.Arc;
+  switchLeftX: number;
+  switchRightX: number;
 };
 
 type MenuTheme = {
@@ -84,26 +90,22 @@ const DEFAULT_MENU_SETTINGS: Record<MenuSettingKey, boolean> = {
   cinematicMotion: true,
 };
 
-const LEVEL_SETTING_COPY: Array<{ key: MenuSettingKey; label: string; description: string }> = [
+const MENU_SETTING_ITEMS: Array<{ key: MenuSettingKey; label: string }> = [
   {
     key: 'music',
     label: 'Music',
-    description: 'Enable ambient menu audio.',
   },
   {
     key: 'sfx',
     label: 'Sound FX',
-    description: 'Enable click, hint, and match sounds.',
   },
   {
     key: 'zenParticles',
     label: 'Sakura Petals',
-    description: 'Show falling petals in the main menu.',
   },
   {
     key: 'cinematicMotion',
     label: 'Cinematic Motion',
-    description: 'Enable gentle logo and panel animations.',
   },
 ];
 
@@ -229,7 +231,6 @@ export class MainMenuScene extends Phaser.Scene {
   private settingsPanel!: Phaser.GameObjects.Container;
   private settingsPanelBg!: Phaser.GameObjects.Rectangle;
   private settingsTitle!: Phaser.GameObjects.Text;
-  private settingsSubtitle!: Phaser.GameObjects.Text;
   private settingsCloseButton!: PanelButtonUI;
   private settingsRows: SettingsRowUI[] = [];
   private settingsPanelOpen: boolean = false;
@@ -548,8 +549,8 @@ export class MainMenuScene extends Phaser.Scene {
     this.settingsOverlay.on('pointerdown', () => this.toggleSettingsPanel(false));
 
     this.settingsPanel = this.add.container(0, 0).setDepth(530).setVisible(false).setAlpha(0).setScale(0.97);
-    this.settingsPanelBg = this.add.rectangle(0, 0, 560, 460, this.theme.colors.ink700, 0.96)
-      .setStrokeStyle(2, this.theme.colors.gold, 0.84)
+    this.settingsPanelBg = this.add.rectangle(0, 0, 560, 470, this.theme.colors.ink700, 0.96)
+      .setStrokeStyle(2, this.theme.colors.gold, 0.8)
       .setInteractive();
     this.settingsTitle = this.add.text(0, -168, 'Settings', {
       fontFamily: this.theme.fonts.display,
@@ -558,15 +559,9 @@ export class MainMenuScene extends Phaser.Scene {
       stroke: '#130d0c',
       strokeThickness: 5,
     }).setOrigin(0.5);
-    this.settingsSubtitle = this.add.text(0, -130, 'Customize your menu experience', {
-      fontFamily: this.theme.fonts.ui,
-      fontSize: '16px',
-      color: this.theme.text.muted,
-      align: 'center',
-    }).setOrigin(0.5);
 
     this.settingsCloseButton = this.createPanelButton(
-      'Close',
+      'Done',
       this.theme.colors.indigo,
       this.theme.colors.paperDeep,
       this.theme.colors.jade,
@@ -577,13 +572,12 @@ export class MainMenuScene extends Phaser.Scene {
     this.settingsPanel.add([
       this.settingsPanelBg,
       this.settingsTitle,
-      this.settingsSubtitle,
       this.settingsCloseButton.bg,
       this.settingsCloseButton.text,
     ]);
 
-    this.settingsRows = LEVEL_SETTING_COPY.map(setting =>
-      this.createSettingsRow(setting.key, setting.label, setting.description),
+    this.settingsRows = MENU_SETTING_ITEMS.map(setting =>
+      this.createSettingsRow(setting.key, setting.label),
     );
   }
 
@@ -683,39 +677,55 @@ export class MainMenuScene extends Phaser.Scene {
     return button;
   }
 
-  private createSettingsRow(key: MenuSettingKey, labelText: string, descriptionText: string): SettingsRowUI {
+  private createSettingsRow(key: MenuSettingKey, labelText: string): SettingsRowUI {
+    const rowBg = this.add.rectangle(0, 0, 320, 72, this.theme.colors.ink900, 0.36)
+      .setStrokeStyle(1, this.theme.colors.gold, 0.42)
+      .setInteractive({ useHandCursor: true });
     const label = this.add.text(0, 0, labelText, {
       fontFamily: this.theme.fonts.ui,
       fontSize: '24px',
       color: this.theme.text.light,
       fontStyle: 'bold',
     }).setOrigin(0, 0.5);
-    const description = this.add.text(0, 0, descriptionText, {
-      fontFamily: this.theme.fonts.ui,
-      fontSize: '14px',
-      color: this.theme.text.muted,
-    }).setOrigin(0, 0.5);
+    const switchZone = this.add.zone(0, 0, 132, 52).setInteractive({ useHandCursor: true });
+    const switchTrackBody = this.add.rectangle(0, 0, 84, 34, this.theme.colors.lacquer, 1)
+      .setStrokeStyle(2, this.theme.colors.paperDeep, 0.9);
+    const switchTrackLeftCap = this.add.circle(0, 0, 17, this.theme.colors.lacquer, 1)
+      .setStrokeStyle(2, this.theme.colors.paperDeep, 0.9);
+    const switchTrackRightCap = this.add.circle(0, 0, 17, this.theme.colors.lacquer, 1)
+      .setStrokeStyle(2, this.theme.colors.paperDeep, 0.9);
+    const switchKnobShadow = this.add.circle(0, 0, 15, this.theme.colors.ink900, 0.48);
+    const switchKnob = this.add.circle(0, 0, 15, this.theme.colors.paper, 1)
+      .setStrokeStyle(2, this.theme.colors.gold, 0.58);
 
-    const toggleBg = this.add.rectangle(0, 0, 140, 44, this.theme.colors.jade, 1)
-      .setStrokeStyle(2, this.theme.colors.paperDeep, 1)
-      .setInteractive({ useHandCursor: true });
-    const toggleText = this.add.text(0, 0, 'On', {
-      fontFamily: this.theme.fonts.ui,
-      fontSize: '16px',
-      color: this.theme.text.light,
-      fontStyle: 'bold',
-    }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    const onPress = (): void => this.toggleMenuSetting(key);
+    rowBg.on('pointerdown', onPress);
+    label.setInteractive({ useHandCursor: true }).on('pointerdown', onPress);
+    switchZone.on('pointerdown', onPress);
 
-    toggleBg.on('pointerdown', () => this.toggleMenuSetting(key));
-    toggleText.on('pointerdown', () => this.toggleMenuSetting(key));
+    this.settingsPanel.add([
+      rowBg,
+      label,
+      switchTrackBody,
+      switchTrackLeftCap,
+      switchTrackRightCap,
+      switchKnobShadow,
+      switchKnob,
+      switchZone,
+    ]);
 
-    this.settingsPanel.add([label, description, toggleBg, toggleText]);
     return {
       key,
+      rowBg,
       label,
-      description,
-      toggleBg,
-      toggleText,
+      switchZone,
+      switchTrackBody,
+      switchTrackLeftCap,
+      switchTrackRightCap,
+      switchKnobShadow,
+      switchKnob,
+      switchLeftX: 0,
+      switchRightX: 0,
     };
   }
 
@@ -795,22 +805,43 @@ export class MainMenuScene extends Phaser.Scene {
     button.label.setFontSize(`${labelFontSize}px`);
   }
 
-  private refreshSettingsRows(): void {
+  private refreshSettingsRows(animateKnob: boolean = false): void {
     for (const row of this.settingsRows) {
       const enabled = this.menuSettings[row.key];
-      row.toggleText.setText(enabled ? 'On' : 'Off');
-      row.toggleBg.setFillStyle(
-        enabled ? this.theme.colors.jade : this.theme.colors.vermillion,
-        1,
-      );
-      row.toggleText.setColor(enabled ? this.theme.text.light : this.theme.text.warm);
+      const trackColor = enabled ? this.theme.colors.jade : this.theme.colors.lacquer;
+      const trackStroke = enabled ? this.theme.colors.gold : this.theme.colors.paperDeep;
+      row.switchTrackBody.setFillStyle(trackColor, enabled ? 0.95 : 0.88);
+      row.switchTrackBody.setStrokeStyle(2, trackStroke, enabled ? 0.92 : 0.72);
+      row.switchTrackLeftCap.setFillStyle(trackColor, enabled ? 0.95 : 0.88);
+      row.switchTrackLeftCap.setStrokeStyle(2, trackStroke, enabled ? 0.92 : 0.72);
+      row.switchTrackRightCap.setFillStyle(trackColor, enabled ? 0.95 : 0.88);
+      row.switchTrackRightCap.setStrokeStyle(2, trackStroke, enabled ? 0.92 : 0.72);
+
+      const knobTargetX = enabled ? row.switchRightX : row.switchLeftX;
+      const knobColor = enabled ? this.theme.colors.paper : this.theme.colors.paperDeep;
+      row.switchKnob.setFillStyle(knobColor, 1);
+      row.switchKnob.setStrokeStyle(2, this.theme.colors.gold, enabled ? 0.76 : 0.48);
+      row.switchKnobShadow.setAlpha(enabled ? 0.54 : 0.42);
+
+      if (animateKnob) {
+        this.tweens.killTweensOf([row.switchKnob, row.switchKnobShadow]);
+        this.tweens.add({
+          targets: [row.switchKnob, row.switchKnobShadow],
+          x: knobTargetX,
+          duration: 130,
+          ease: 'Sine.easeOut',
+        });
+      } else {
+        row.switchKnob.setX(knobTargetX);
+        row.switchKnobShadow.setX(knobTargetX + 1);
+      }
     }
   }
 
   private toggleMenuSetting(key: MenuSettingKey): void {
     this.menuSettings[key] = !this.menuSettings[key];
     this.persistMenuSettings();
-    this.refreshSettingsRows();
+    this.refreshSettingsRows(true);
 
     if (key === 'zenParticles' || key === 'cinematicMotion') {
       this.playAmbientMotion();
@@ -1708,46 +1739,43 @@ export class MainMenuScene extends Phaser.Scene {
     const isPhone = logicalWidth < 560;
     const isShortViewport = logicalHeight < 560;
     const panelWidth = Phaser.Math.Clamp(
-      Math.round(width * (isPhone ? 0.92 : 0.82)),
-      ui(isPhone ? 270 : 300),
-      ui(620),
+      Math.round(width * (isPhone ? 0.92 : 0.76)),
+      ui(isPhone ? 280 : 320),
+      ui(700),
     );
     const panelHeight = Phaser.Math.Clamp(
-      Math.round(height * (isShortViewport ? 0.86 : 0.72)),
-      ui(isShortViewport ? 280 : 320),
-      ui(560),
+      Math.round(height * (isShortViewport ? 0.9 : 0.74)),
+      ui(isShortViewport ? 300 : 340),
+      ui(620),
     );
     this.settingsPanel.setPosition(width / 2, height / 2);
     this.settingsPanelBg.setSize(panelWidth, panelHeight);
     this.settingsPanelBg.setDisplaySize(panelWidth, panelHeight);
 
-    const titleY = -panelHeight / 2 + Phaser.Math.Clamp(Math.round(panelHeight * 0.14), ui(44), ui(76));
+    const titleY = -panelHeight / 2 + Phaser.Math.Clamp(Math.round(panelHeight * 0.12), ui(40), ui(72));
     this.settingsTitle.setPosition(0, titleY);
     this.settingsTitle.setFontSize(
-      `${Phaser.Math.Clamp(Math.round(panelHeight * 0.1), ui(isPhone ? 22 : 26), ui(46))}px`,
-    );
-
-    this.settingsSubtitle.setPosition(
-      0,
-      titleY + Phaser.Math.Clamp(Math.round(panelHeight * 0.1), ui(28), ui(48)),
-    );
-    this.settingsSubtitle.setFontSize(
-      `${Phaser.Math.Clamp(Math.round(panelHeight * 0.035), ui(isPhone ? 11 : 13), ui(20))}px`,
+      `${Phaser.Math.Clamp(Math.round(panelHeight * 0.096), ui(isPhone ? 24 : 30), ui(48))}px`,
     );
 
     const closeWidth = Phaser.Math.Clamp(
-      Math.round(panelWidth * 0.22),
+      Math.round(panelWidth * 0.21),
       ui(isPhone ? 80 : 90),
-      ui(132),
+      ui(138),
     );
     const closeHeight = Phaser.Math.Clamp(
-      Math.round(panelHeight * 0.1),
+      Math.round(panelHeight * 0.09),
       ui(isPhone ? 34 : 38),
       ui(56),
     );
+    const sidePadding = Phaser.Math.Clamp(
+      Math.round(panelWidth * 0.08),
+      ui(isPhone ? 14 : 22),
+      ui(36),
+    );
     this.settingsCloseButton.bg.setPosition(
-      panelWidth / 2 - closeWidth / 2 - ui(16),
-      titleY + Math.round(closeHeight * 0.1),
+      panelWidth / 2 - closeWidth / 2 - sidePadding,
+      titleY + Math.round(closeHeight * 0.08),
     );
     this.settingsCloseButton.bg.setSize(closeWidth, closeHeight);
     this.settingsCloseButton.bg.setDisplaySize(closeWidth, closeHeight);
@@ -1759,53 +1787,90 @@ export class MainMenuScene extends Phaser.Scene {
       `${Phaser.Math.Clamp(Math.round(closeHeight * 0.38), ui(14), ui(22))}px`,
     );
 
-    const rowAreaTop = -panelHeight / 2 + Phaser.Math.Clamp(
-      Math.round(panelHeight * 0.34),
-      ui(isPhone ? 92 : 106),
-      ui(178),
+    const rowAreaTop = titleY + Phaser.Math.Clamp(
+      Math.round(panelHeight * 0.16),
+      ui(isPhone ? 42 : 52),
+      ui(90),
     );
-    const rowGap = Phaser.Math.Clamp(
-      Math.round(panelHeight * 0.18),
-      ui(isPhone ? 46 : 58),
-      ui(88),
+    const rowAreaBottom = panelHeight / 2 - Phaser.Math.Clamp(
+      Math.round(panelHeight * 0.12),
+      ui(isPhone ? 30 : 36),
+      ui(72),
     );
-    const toggleWidth = Phaser.Math.Clamp(
-      Math.round(panelWidth * 0.27),
-      ui(isPhone ? 96 : 118),
-      ui(180),
+    const rowCount = this.settingsRows.length;
+    const rowGap = rowCount > 1
+      ? (rowAreaBottom - rowAreaTop) / (rowCount - 1)
+      : 0;
+    const rowWidth = panelWidth - sidePadding * 2;
+    const rowHeight = Phaser.Math.Clamp(
+      Math.round(panelHeight * 0.15),
+      ui(isPhone ? 50 : 56),
+      ui(90),
     );
-    const toggleHeight = Phaser.Math.Clamp(
-      Math.round(panelHeight * 0.1),
-      ui(isPhone ? 32 : 36),
-      ui(52),
+    const innerPadding = Phaser.Math.Clamp(
+      Math.round(rowWidth * 0.08),
+      ui(isPhone ? 12 : 16),
+      ui(30),
     );
-    const sidePadding = Phaser.Math.Clamp(
-      Math.round(panelWidth * 0.08),
-      ui(isPhone ? 14 : 22),
-      ui(36),
+    const switchWidth = Phaser.Math.Clamp(
+      Math.round(panelWidth * 0.22),
+      ui(isPhone ? 74 : 82),
+      ui(136),
     );
-    const labelX = -panelWidth / 2 + sidePadding;
-    const toggleX = panelWidth / 2 - sidePadding - toggleWidth / 2;
+    const switchHeight = Phaser.Math.Clamp(
+      Math.round(rowHeight * 0.56),
+      ui(isPhone ? 28 : 30),
+      ui(46),
+    );
+    const switchTrackBodyWidth = Math.max(ui(8), switchWidth - switchHeight);
+    const switchRadius = Math.max(10, Math.round(switchHeight / 2));
+    const knobRadius = Phaser.Math.Clamp(
+      Math.round(switchHeight * 0.42),
+      ui(10),
+      ui(18),
+    );
+    const labelX = -panelWidth / 2 + sidePadding + innerPadding;
+    const switchCenterX = panelWidth / 2 - sidePadding - innerPadding - switchWidth / 2;
 
     for (let i = 0; i < this.settingsRows.length; i++) {
       const row = this.settingsRows[i];
       const rowY = rowAreaTop + i * rowGap;
-      row.label.setPosition(labelX, rowY - ui(10));
+
+      row.rowBg.setPosition(0, Math.round(rowY));
+      row.rowBg.setSize(rowWidth, rowHeight);
+      row.rowBg.setDisplaySize(rowWidth, rowHeight);
+      row.rowBg.setStrokeStyle(Math.max(1, ui(1)), this.theme.colors.gold, 0.36);
+
+      row.label.setPosition(labelX, Math.round(rowY));
       row.label.setFontSize(
-        `${Phaser.Math.Clamp(Math.round(panelHeight * 0.052), ui(isPhone ? 15 : 18), ui(30))}px`,
-      );
-      row.description.setPosition(labelX, rowY + ui(14));
-      row.description.setFontSize(
-        `${Phaser.Math.Clamp(Math.round(panelHeight * 0.03), ui(isPhone ? 10 : 12), ui(17))}px`,
+        `${Phaser.Math.Clamp(Math.round(rowHeight * 0.42), ui(isPhone ? 15 : 17), ui(28))}px`,
       );
 
-      row.toggleBg.setPosition(toggleX, rowY + ui(2));
-      row.toggleBg.setSize(toggleWidth, toggleHeight);
-      row.toggleBg.setDisplaySize(toggleWidth, toggleHeight);
-      row.toggleText.setPosition(toggleX, rowY + ui(2));
-      row.toggleText.setFontSize(
-        `${Phaser.Math.Clamp(Math.round(toggleHeight * 0.34), ui(13), ui(20))}px`,
-      );
+      row.switchZone.setPosition(Math.round(switchCenterX), Math.round(rowY));
+      row.switchZone.setSize(switchWidth + ui(24), switchHeight + ui(18));
+
+      row.switchTrackBody.setPosition(Math.round(switchCenterX), Math.round(rowY));
+      row.switchTrackBody.setSize(switchTrackBodyWidth, switchHeight);
+      row.switchTrackBody.setDisplaySize(switchTrackBodyWidth, switchHeight);
+
+      const leftCapX = Math.round(switchCenterX - switchTrackBodyWidth / 2);
+      const rightCapX = Math.round(switchCenterX + switchTrackBodyWidth / 2);
+      const centerY = Math.round(rowY);
+
+      row.switchTrackLeftCap.setPosition(leftCapX, centerY);
+      row.switchTrackLeftCap.setRadius(switchRadius);
+      row.switchTrackRightCap.setPosition(rightCapX, centerY);
+      row.switchTrackRightCap.setRadius(switchRadius);
+
+      row.switchKnobShadow.setY(centerY + 1);
+      row.switchKnobShadow.setRadius(knobRadius);
+      row.switchKnob.setY(centerY);
+      row.switchKnob.setRadius(knobRadius);
+
+      row.switchLeftX = leftCapX;
+      row.switchRightX = rightCapX;
     }
+
+    this.refreshSettingsRows(false);
   }
 }
