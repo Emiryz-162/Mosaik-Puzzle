@@ -171,6 +171,7 @@ export class MainMenuScene extends Phaser.Scene {
   private menuSettings: Record<MenuSettingKey, boolean> = { ...DEFAULT_MENU_SETTINGS };
 
   private background!: Phaser.GameObjects.Image;
+  private backdropShade!: Phaser.GameObjects.Rectangle;
   private topShade!: Phaser.GameObjects.Rectangle;
   private bottomShade!: Phaser.GameObjects.Rectangle;
   private centerGlow!: Phaser.GameObjects.Ellipse;
@@ -306,12 +307,23 @@ export class MainMenuScene extends Phaser.Scene {
     this.background = this.add.image(width / 2, height / 2, MainMenuScene.MENU_BACKGROUND_KEY).setDepth(-120);
     this.background.setScrollFactor(0);
 
+    this.backdropShade = this.add.rectangle(
+      width / 2,
+      height / 2,
+      width,
+      height,
+      this.theme.colors.ink900,
+      0.44,
+    ).setDepth(-118);
+
     this.topShade = this.add.rectangle(width / 2, 0, width, Math.max(1, Math.round(height * 0.44)), this.theme.colors.ink900, 0.64)
       .setOrigin(0.5, 0)
-      .setDepth(-116);
+      .setDepth(-116)
+      .setVisible(false);
     this.bottomShade = this.add.rectangle(width / 2, height, width, Math.max(1, Math.round(height * 0.42)), this.theme.colors.ink900, 0.82)
       .setOrigin(0.5, 1)
-      .setDepth(-116);
+      .setDepth(-116)
+      .setVisible(false);
     this.centerGlow = this.add.ellipse(
       width * 0.5,
       height * 0.7,
@@ -813,7 +825,7 @@ export class MainMenuScene extends Phaser.Scene {
 
     this.logoContainer.setPosition(this.logoBaseX + driftX, this.logoBaseY + driftY);
     this.logoHalo.setAlpha(0.12 + ((Math.sin(phase + Math.PI / 2) + 1) * 0.04));
-    this.centerGlow.setAlpha(0.14 + ((Math.sin(phase - Math.PI / 3) + 1) * 0.035));
+    this.centerGlow.setAlpha(0.06 + ((Math.sin(phase - Math.PI / 3) + 1) * 0.018));
   }
 
   private readMenuSettings(): Record<MenuSettingKey, boolean> {
@@ -877,7 +889,7 @@ export class MainMenuScene extends Phaser.Scene {
       this.logoMotionPhase = 0;
       this.logoContainer.setPosition(this.logoBaseX, this.logoBaseY);
       this.logoHalo.setAlpha(0.14);
-      this.centerGlow.setAlpha(0.17);
+      this.centerGlow.setAlpha(0.08);
     }
 
     for (const petal of this.petals) {
@@ -1346,27 +1358,22 @@ export class MainMenuScene extends Phaser.Scene {
     const isDesktop = logicalWidth >= 960 && logicalHeight >= 620;
     const isUltraWide = logicalWidth / Math.max(1, logicalHeight) >= 1.8;
 
-    const topShadeRatio = isDesktop ? 0.34 : 0.44;
-    const bottomShadeRatio = isDesktop ? 0.36 : 0.44;
-    const topShadeAlpha = isDesktop ? 0.52 : 0.64;
-    const bottomShadeAlpha = isDesktop ? 0.74 : 0.82;
+    const baseShadeAlpha = isDesktop ? 0.5 : 0.56;
 
-    this.topShade.setPosition(width / 2, 0);
-    this.topShade.setSize(width, Math.max(1, Math.round(height * topShadeRatio)));
-    this.topShade.setDisplaySize(width, Math.max(1, Math.round(height * topShadeRatio)));
-    this.topShade.setFillStyle(this.theme.colors.ink900, topShadeAlpha);
+    this.backdropShade.setPosition(width / 2, height / 2);
+    this.backdropShade.setSize(width, height);
+    this.backdropShade.setDisplaySize(width, height);
+    this.backdropShade.setFillStyle(this.theme.colors.ink900, baseShadeAlpha);
 
-    this.bottomShade.setPosition(width / 2, height);
-    this.bottomShade.setSize(width, Math.max(1, Math.round(height * bottomShadeRatio)));
-    this.bottomShade.setDisplaySize(width, Math.max(1, Math.round(height * bottomShadeRatio)));
-    this.bottomShade.setFillStyle(this.theme.colors.ink900, bottomShadeAlpha);
+    this.topShade.setVisible(false);
+    this.bottomShade.setVisible(false);
 
     this.centerGlow.setPosition(width * 0.5, height * (isDesktop ? 0.76 : 0.72));
     this.centerGlow.setSize(
       Math.max(220, Math.round(width * (isUltraWide ? 0.34 : isDesktop ? 0.38 : 0.45))),
       Math.max(180, Math.round(height * (isDesktop ? 0.21 : 0.24))),
     );
-    this.centerGlow.setFillStyle(this.theme.colors.gold, isDesktop ? 0.14 : 0.17);
+    this.centerGlow.setFillStyle(this.theme.colors.gold, isDesktop ? 0.09 : 0.11);
   }
 
   private layoutLogo(width: number, height: number): void {
