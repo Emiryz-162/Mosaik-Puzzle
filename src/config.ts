@@ -6,6 +6,7 @@ export const TILE_GAP = 4;
 export const TILE_STEP = TILE_SIZE + TILE_GAP;
 export const TILE_FACE_WIDTH_RATIO = 0.76;
 export const TILE_FACE_HEIGHT_RATIO = 1.02;
+export const TILE_BASE_TEXTURE_KEY = 'tile_base_template';
 export const TILE_THEME_SEQUENCE = [
   { folder: 'nature', tilePrefix: 'nature', label: 'Nature', backgroundFilename: 'nature.png' },
   { folder: 'traditional', tilePrefix: 'traditional', label: 'Traditional', backgroundFilename: 'traditional.png' },

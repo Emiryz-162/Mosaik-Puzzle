@@ -10,6 +10,7 @@ import {
   ROTATION_MATCH_INTERVAL,
   ROTATION_TELEGRAPH_DURATION,
   ROTATION_ANIM_DURATION,
+  TILE_BASE_TEXTURE_KEY,
 } from '../config';
 import { GameState } from '../types';
 import { DEFAULT_LEVEL_ID, listLevels } from '../levels/catalog';
@@ -248,6 +249,9 @@ export class GameScene extends Phaser.Scene {
         this.preloadThemeBackgroundKey,
         `/assets/backgrounds/${theme.backgroundFilename}`,
       );
+    }
+    if (!this.textures.exists(TILE_BASE_TEXTURE_KEY)) {
+      this.load.image(TILE_BASE_TEXTURE_KEY, '/assets/tiles/tile.png');
     }
 
     if (!this.textures.exists(GameScene.HUD_ICON_BACK_KEY)) {

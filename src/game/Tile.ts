@@ -11,10 +11,9 @@ import {
   LAYER_SHADOW_Y,
   COLOR_ACCESSIBLE_TILE,
   SELECTED_BORDER_WIDTH,
-  COLOR_COVERED_OVERLAY,
-  COVERED_ALPHA,
   COLOR_MATCH_CONFIRM_BORDER,
   WHITE_BARRIER_APPEAR_DURATION,
+  TILE_BASE_TEXTURE_KEY,
 } from '../config';
 import type { ITileData } from '../types';
 
@@ -43,6 +42,8 @@ const ICON_ALPHA_BOUNDS_THRESHOLD = 12;
 const BOTTOM_THICKNESS_RATIO = 0.11;
 const RIGHT_THICKNESS_RATIO = 0.08;
 const MIN_THICKNESS = 2;
+const COVERED_TILE_TINT = 0x8d8680;
+const COVERED_ICON_TINT = 0x6f6a65;
 
 const FACE_FILL_COLOR = 0xf6f1e8;
 const SIDE_FILL_COLOR = 0x8b8173;
@@ -110,8 +111,8 @@ export class Tile implements ITileData {
   private layerShadowBlur?: Phaser.Filters.Blur;
   private sideMesh: Phaser.GameObjects.Graphics;
   private faceBase: Phaser.GameObjects.Rectangle;
+  private tileShell: Phaser.GameObjects.Image;
   private sprite: Phaser.GameObjects.Image;
-  private coveredOverlay: Phaser.GameObjects.Rectangle;
   private whitePlate: Phaser.GameObjects.Rectangle;
   private matchFlashOverlay: Phaser.GameObjects.Rectangle;
   private wrongFlashOverlay: Phaser.GameObjects.Rectangle;
@@ -124,7 +125,6 @@ export class Tile implements ITileData {
   private wrongFlashTween?: Phaser.Tweens.Tween;
   private matchConfirmTween?: Phaser.Tweens.Tween;
   private whitePlateTween?: Phaser.Tweens.Tween;
-  private coveredOverlayTween?: Phaser.Tweens.Tween;
   private spriteFadeTween?: Phaser.Tweens.Tween;
   private hintPulseTween?: Phaser.Tweens.Tween;
 
@@ -171,9 +171,8 @@ export class Tile implements ITileData {
     this.layerShadowBlur?.setPaddingOverride(null);
     this.sideMesh = scene.add.graphics();
     this.faceBase = scene.add.rectangle(worldX, worldY, this.currentFaceWidth, this.currentFaceHeight, FACE_FILL_COLOR);
+    this.tileShell = scene.add.image(worldX, worldY, TILE_BASE_TEXTURE_KEY);
     this.sprite = scene.add.image(worldX, worldY, fallbackTexture);
-    this.coveredOverlay = scene.add.rectangle(worldX, worldY, this.currentFaceWidth, this.currentFaceHeight, COLOR_COVERED_OVERLAY);
-    this.coveredOverlay.setAlpha(0);
 
     this.whitePlate = scene.add.rectangle(worldX, worldY, this.currentFaceWidth, this.currentFaceHeight, COLOR_ACCESSIBLE_TILE);
     this.whitePlate.setAlpha(0);
@@ -186,6 +185,9 @@ export class Tile implements ITileData {
 
     this.frame = scene.add.rectangle(worldX, worldY, this.currentFaceWidth, this.currentFaceHeight, 0x000000, 0);
     this.frame.setStrokeStyle(2, FRAME_COLOR, 1);
+    this.frame.setAlpha(0);
+    this.faceBase.setAlpha(0);
+    this.sideMesh.setAlpha(0);
 
     this.border = scene.add.rectangle(worldX, worldY, this.currentFaceWidth, this.currentFaceHeight, 0x000000, 0);
     this.border.setStrokeStyle(SELECTED_BORDER_WIDTH, COLOR_SELECTED_BORDER, 1);
@@ -222,16 +224,19 @@ export class Tile implements ITileData {
     // Anchor by top face center, then offset toward upper-left so right/bottom faces stay outside the grid cell.
     this.currentTopX = Math.round(worldX - this.currentRightThickness / 2);
     this.currentTopY = Math.round(worldY - this.currentBottomThickness / 2);
+    const fullTileWidth = this.currentFaceWidth + this.currentRightThickness;
+    const fullTileHeight = this.currentFaceHeight + this.currentBottomThickness;
+    const fullTileCenterX = this.currentTopX + this.currentRightThickness / 2;
+    const fullTileCenterY = this.currentTopY + this.currentBottomThickness / 2;
+
+    this.tileShell.setPosition(fullTileCenterX, fullTileCenterY);
+    this.tileShell.setDisplaySize(fullTileWidth, fullTileHeight);
 
     this.faceBase.setPosition(this.currentTopX, this.currentTopY);
     this.faceBase.setSize(this.currentFaceWidth, this.currentFaceHeight);
     this.faceBase.setDisplaySize(this.currentFaceWidth, this.currentFaceHeight);
 
     this.fitIconToFace();
-
-    this.coveredOverlay.setPosition(this.currentTopX, this.currentTopY);
-    this.coveredOverlay.setSize(this.currentFaceWidth, this.currentFaceHeight);
-    this.coveredOverlay.setDisplaySize(this.currentFaceWidth, this.currentFaceHeight);
 
     this.whitePlate.setPosition(this.currentTopX, this.currentTopY);
     this.whitePlate.setSize(this.currentFaceWidth, this.currentFaceHeight);
@@ -276,8 +281,6 @@ export class Tile implements ITileData {
     this.matchConfirmTween = undefined;
     this.whitePlateTween?.remove();
     this.whitePlateTween = undefined;
-    this.coveredOverlayTween?.remove();
-    this.coveredOverlayTween = undefined;
     this.spriteFadeTween?.remove();
     this.spriteFadeTween = undefined;
     this.hintPulseTween?.remove();
@@ -290,10 +293,9 @@ export class Tile implements ITileData {
     this.hitArea.setVisible(true);
 
     this.layerShadow.setAlpha(ACCESSIBLE_ALPHA);
-    this.sideMesh.setAlpha(ACCESSIBLE_ALPHA);
-    this.faceBase.setAlpha(ACCESSIBLE_ALPHA);
+    this.tileShell.setAlpha(ACCESSIBLE_ALPHA);
     this.sprite.setAlpha(ACCESSIBLE_ALPHA);
-    this.coveredOverlay.setAlpha(0);
+    this.applyCoveredTint(false);
     this.whitePlate.setAlpha(0);
     this.matchFlashOverlay.setAlpha(0);
     this.wrongFlashOverlay.setAlpha(0);
@@ -347,6 +349,7 @@ export class Tile implements ITileData {
     this.sprite.setTexture(type);
     this.fitIconToFace();
     this.updateVisualState();
+    this.applyCoveredTint(this.coveredOverlayVisible);
   }
 
   flashReveal(duration: number, onComplete: () => void): void {
@@ -413,9 +416,9 @@ export class Tile implements ITileData {
     const nudgeTargets = [
       this.sideMesh,
       this.layerShadow,
+      this.tileShell,
       this.faceBase,
       this.sprite,
-      this.coveredOverlay,
       this.whitePlate,
       this.matchFlashOverlay,
       this.wrongFlashOverlay,
@@ -515,8 +518,6 @@ export class Tile implements ITileData {
     this.matchConfirmTween = undefined;
     this.whitePlateTween?.remove();
     this.whitePlateTween = undefined;
-    this.coveredOverlayTween?.remove();
-    this.coveredOverlayTween = undefined;
     this.spriteFadeTween?.remove();
     this.spriteFadeTween = undefined;
     this.hitArea.disableInteractive();
@@ -562,8 +563,6 @@ export class Tile implements ITileData {
     this.matchConfirmTween = undefined;
     this.whitePlateTween?.remove();
     this.whitePlateTween = undefined;
-    this.coveredOverlayTween?.remove();
-    this.coveredOverlayTween = undefined;
     this.spriteFadeTween?.remove();
     this.spriteFadeTween = undefined;
     this.hintPulseTween?.remove();
@@ -571,9 +570,9 @@ export class Tile implements ITileData {
 
     this.sideMesh.destroy();
     this.layerShadow.destroy();
+    this.tileShell.destroy();
     this.faceBase.destroy();
     this.sprite.destroy();
-    this.coveredOverlay.destroy();
     this.whitePlate.destroy();
     this.matchFlashOverlay.destroy();
     this.wrongFlashOverlay.destroy();
@@ -589,14 +588,11 @@ export class Tile implements ITileData {
   > {
     return [
       this.layerShadow,
-      this.sideMesh,
-      this.faceBase,
+      this.tileShell,
       this.sprite,
-      this.coveredOverlay,
       this.whitePlate,
       this.matchFlashOverlay,
       this.wrongFlashOverlay,
-      this.frame,
       this.border,
     ];
   }
@@ -606,7 +602,7 @@ export class Tile implements ITileData {
 
     const firstRealTexture = this.scene.textures
       .getTextureKeys()
-      .find((key) => key !== '__DEFAULT' && key !== '__MISSING');
+      .find((key) => key !== '__DEFAULT' && key !== '__MISSING' && key !== TILE_BASE_TEXTURE_KEY);
 
     return firstRealTexture ?? '__MISSING';
   }
@@ -754,7 +750,8 @@ export class Tile implements ITileData {
 
     if (!this.matchConfirmTween) this.matchFlashOverlay.setAlpha(0);
     if (!this.wrongFlashTween) this.wrongFlashOverlay.setAlpha(0);
-    this.faceBase.setAlpha(ACCESSIBLE_ALPHA);
+    this.faceBase.setAlpha(0);
+    this.frame.setAlpha(0);
 
     if (this.isRevealed) {
       this.setIconVisible(true, false);
@@ -764,9 +761,9 @@ export class Tile implements ITileData {
     }
 
     if (this.isAccessible) {
-      this.setIconVisible(false, true);
+      this.setIconVisible(true, false);
       this.setCoveredOverlayVisible(false, true);
-      this.setWhiteBarrierVisible(true, true);
+      this.setWhiteBarrierVisible(false, false);
       return;
     }
 
@@ -777,74 +774,7 @@ export class Tile implements ITileData {
 
   private drawTemplateSideFaces(): void {
     this.sideMesh.clear();
-
-    if (!this.showBottomExtrusion && !this.showRightExtrusion) {
-      this.sideMesh.setAlpha(0);
-      return;
-    }
-
-    const sideColor = this.isAccessible ? SIDE_FILL_COLOR_ACCESSIBLE : SIDE_FILL_COLOR;
-    const frameWidth = Math.max(1, this.currentFrameWidth);
-
-    const faceLeft = Math.round(this.currentTopX - this.currentFaceWidth / 2);
-    const faceRight = Math.round(this.currentTopX + this.currentFaceWidth / 2);
-    const faceTop = Math.round(this.currentTopY - this.currentFaceHeight / 2);
-    const faceBottom = Math.round(this.currentTopY + this.currentFaceHeight / 2);
-
-    const outerRight = faceRight + this.currentRightThickness;
-    const outerBottom = faceBottom + this.currentBottomThickness;
-    const rightFaceTopOuterY = faceTop + this.currentBottomThickness;
-    const bottomLeft = faceLeft + this.currentRightThickness;
-    const bottomRight = faceRight + this.currentRightThickness;
-
-    this.sideMesh.setAlpha(ACCESSIBLE_ALPHA);
-    this.sideMesh.fillStyle(sideColor, 1);
-
-    if (this.showRightExtrusion) {
-      this.sideMesh.fillPoints(
-        [
-          new Phaser.Math.Vector2(faceRight, faceTop),
-          new Phaser.Math.Vector2(outerRight, rightFaceTopOuterY),
-          new Phaser.Math.Vector2(outerRight, outerBottom),
-          new Phaser.Math.Vector2(faceRight, faceBottom),
-        ],
-        true,
-      );
-    }
-
-    if (this.showBottomExtrusion) {
-      this.sideMesh.fillPoints(
-        [
-          new Phaser.Math.Vector2(faceLeft, faceBottom),
-          new Phaser.Math.Vector2(faceRight, faceBottom),
-          new Phaser.Math.Vector2(bottomRight, outerBottom),
-          new Phaser.Math.Vector2(bottomLeft, outerBottom),
-        ],
-        true,
-      );
-    }
-
-    this.sideMesh.fillStyle(FRAME_COLOR, 1);
-
-    if (this.showBottomExtrusion) {
-      this.drawAngledBorder(faceLeft, faceBottom, bottomLeft, outerBottom, frameWidth);
-      this.drawAngledBorder(faceRight, faceBottom, bottomRight, outerBottom, frameWidth);
-      this.sideMesh.fillRect(bottomLeft, outerBottom - frameWidth, bottomRight - bottomLeft, frameWidth);
-    }
-
-    if (this.showRightExtrusion) {
-      if (this.showRightOuterEdge) {
-        this.sideMesh.fillRect(outerRight - frameWidth, rightFaceTopOuterY, frameWidth, outerBottom - rightFaceTopOuterY);
-      }
-
-      if (this.showRightTopEdge) {
-        this.drawAngledBorder(faceRight, faceTop, outerRight, rightFaceTopOuterY, frameWidth);
-      }
-
-      if (!this.showBottomExtrusion) {
-        this.drawAngledBorder(faceRight, faceBottom, outerRight, outerBottom, frameWidth);
-      }
-    }
+    this.sideMesh.setAlpha(0);
   }
 
   private drawLayerShadow(): void {
@@ -929,9 +859,9 @@ export class Tile implements ITileData {
 
     this.layerShadow.setDepth(shadowDepth);
     this.sideMesh.setDepth(sideDepth);
+    this.tileShell.setDepth(faceDepth);
     this.faceBase.setDepth(faceDepth);
     this.sprite.setDepth(faceDepth + 1);
-    this.coveredOverlay.setDepth(faceDepth + 1.5);
     this.whitePlate.setDepth(faceDepth + 2);
     this.matchFlashOverlay.setDepth(faceDepth + 2.4);
     this.wrongFlashOverlay.setDepth(faceDepth + 2.45);
@@ -968,6 +898,17 @@ export class Tile implements ITileData {
     });
   }
 
+  private applyCoveredTint(covered: boolean): void {
+    if (covered) {
+      this.tileShell.setTint(COVERED_TILE_TINT);
+      this.sprite.setTint(COVERED_ICON_TINT);
+      return;
+    }
+
+    this.tileShell.clearTint();
+    this.sprite.clearTint();
+  }
+
   private setWhiteBarrierVisible(visible: boolean, animateIn: boolean): void {
     if (this.whiteBarrierVisible === visible) return;
 
@@ -1001,27 +942,7 @@ export class Tile implements ITileData {
     if (this.coveredOverlayVisible === visible) return;
 
     this.coveredOverlayVisible = visible;
-    this.coveredOverlayTween?.remove();
-    this.coveredOverlayTween = undefined;
-
-    if (visible) {
-      this.coveredOverlay.setAlpha(COVERED_ALPHA);
-      return;
-    }
-
-    if (!animateOut) {
-      this.coveredOverlay.setAlpha(0);
-      return;
-    }
-
-    this.coveredOverlayTween = this.scene.tweens.add({
-      targets: this.coveredOverlay,
-      alpha: 0,
-      duration: WHITE_BARRIER_APPEAR_DURATION,
-      ease: 'Sine.easeOut',
-      onComplete: () => {
-        this.coveredOverlayTween = undefined;
-      },
-    });
+    void animateOut;
+    this.applyCoveredTint(visible);
   }
 }
