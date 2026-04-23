@@ -68,6 +68,7 @@ const MATCH_FALL_Y_MULTIPLIER = 3.6;
 const MATCH_FALL_DRIFT_X_MULTIPLIER = 1.45;
 const MATCH_FALL_ROTATE_MIN = 260;
 const MATCH_FALL_ROTATE_MAX = 520;
+const MATCH_COLLISION_FRONT_DEPTH_BASE = 100000;
 
 const WRONG_FLASH_COLOR = 0xf2b5b5;
 const WRONG_TILE_TINT = 0xe3c3c3;
@@ -626,6 +627,18 @@ export class Tile implements ITileData {
       this.border,
       this.hitArea,
     ];
+    const collisionFrontDepth = MATCH_COLLISION_FRONT_DEPTH_BASE + this.id * 10;
+    this.layerShadow.setDepth(collisionFrontDepth);
+    this.sideMesh.setDepth(collisionFrontDepth + 1);
+    this.tileShell.setDepth(collisionFrontDepth + 2);
+    this.faceBase.setDepth(collisionFrontDepth + 2);
+    this.sprite.setDepth(collisionFrontDepth + 3);
+    this.whitePlate.setDepth(collisionFrontDepth + 4);
+    this.matchFlashOverlay.setDepth(collisionFrontDepth + 5);
+    this.wrongFlashOverlay.setDepth(collisionFrontDepth + 6);
+    this.frame.setDepth(collisionFrontDepth + 7);
+    this.border.setDepth(collisionFrontDepth + 8);
+    this.hitArea.setDepth(collisionFrontDepth + 9);
     const initialStates = transformTargets.map((target) => ({
       target,
       x: target.x,
