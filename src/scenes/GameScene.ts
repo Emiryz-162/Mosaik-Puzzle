@@ -1001,6 +1001,7 @@ export class GameScene extends Phaser.Scene {
       return;
     }
 
+    this.playHintIconShake();
     this.moveCount += HINT_MOVE_PENALTY;
     this.updateMoveText();
     this.hintInProgress = true;
@@ -1023,6 +1024,24 @@ export class GameScene extends Phaser.Scene {
       this.evaluateStalemate();
       this.tryStartPendingRotation();
     }, HINT_REVEAL_DURATION);
+  }
+
+  private playHintIconShake(): void {
+    const icon = this.hintButton.icon;
+    this.tweens.killTweensOf(icon);
+    icon.setAngle(-15);
+    this.tweens.add({
+      targets: icon,
+      angle: 15,
+      duration: 56,
+      ease: 'Sine.easeInOut',
+      yoyo: true,
+      repeat: 2,
+      onComplete: () => {
+        if (!icon.active) return;
+        icon.setAngle(0);
+      },
+    });
   }
 
   private handleUndoPressed(): void {
