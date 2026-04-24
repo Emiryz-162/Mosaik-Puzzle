@@ -703,10 +703,31 @@ export class GameScene extends Phaser.Scene {
 
   private evaluateStalemate(): void {
     if (this.isStalemate()) {
+      if (this.tryRescueStalemate()) {
+        this.hideStalemateOverlay();
+        this.syncUndoButtonState();
+        this.syncHintButtonState();
+        return;
+      }
       this.showStalemateOverlay();
       return;
     }
     this.hideStalemateOverlay();
+  }
+
+  private tryRescueStalemate(): boolean {
+    const rescuedPair = this.board.rescueStalemate();
+    if (!rescuedPair) {
+      return false;
+    }
+
+    this.playSfx(SFX_ASSETS.hintReveal);
+    this.triggerHaptic('light');
+    const pulseDuration = Math.max(320, Math.round(HINT_REVEAL_DURATION * 0.72));
+    const [first, second] = rescuedPair;
+    first.playHintPulse(pulseDuration);
+    second.playHintPulse(pulseDuration);
+    return true;
   }
 
   private showStalemateOverlay(): void {

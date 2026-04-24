@@ -16,6 +16,8 @@ type LevelBlueprint = {
   layoutLayers: string[][];
 };
 
+type PairTypeIndicesByLevelId = Record<string, readonly number[]>;
+
 const shape = (...rows: string[]): string[] => rows;
 
 const SHAPES = {
@@ -254,6 +256,48 @@ const LEVEL_BLUEPRINTS_BY_DIFFICULTY: Array<{
   },
 ];
 
+// Easy-pack anti-lock tuning:
+// Pair type index sequences were optimized against heavy random + worst-case simulations
+// so the first 10 levels remain beginner-friendly and deadlocks are very rare.
+const EASY_PAIR_TYPE_TUNING: PairTypeIndicesByLevelId = {
+  oasis_easy_001: [1, 6, 2, 5, 4, 6, 5, 3, 5, 2, 2, 7, 0, 1, 4],
+  oasis_easy_002: [0, 3, 5, 1, 2, 1, 7, 6, 4, 3, 2, 5, 4, 7, 6, 7],
+  oasis_easy_003: [6, 1, 3, 4, 4, 5, 7, 1, 5, 0, 5, 0, 2, 6, 0, 6, 3],
+  oasis_easy_004: [1, 0, 7, 7, 4, 2, 5, 5, 1, 4, 1, 3, 1, 1, 6, 0, 5, 1],
+  oasis_easy_005: [0, 5, 4, 2, 6, 6, 7, 3, 0, 6, 5, 7, 2, 3, 1, 0, 5, 7, 7],
+  oasis_easy_006: [3, 6, 2, 3, 7, 3, 0, 1, 4, 0, 5, 0, 0, 1, 5, 2, 5, 1, 4, 6],
+  oasis_easy_007: [5, 4, 0, 3, 7, 5, 5, 1, 2, 6, 0, 3, 4, 2, 5, 6, 7, 6, 5, 1, 0],
+  oasis_easy_008: [3, 3, 4, 2, 0, 3, 3, 4, 6, 0, 7, 5, 1, 5, 3, 4, 5, 6, 0, 0, 5, 4],
+  oasis_easy_009: [3, 7, 5, 5, 0, 4, 7, 2, 6, 3, 1, 1, 7, 7, 6, 0, 1, 0, 5, 7, 7, 7, 2],
+  oasis_easy_010: [6, 1, 4, 1, 3, 7, 3, 5, 2, 5, 1, 5, 7, 2, 0, 0, 0, 0, 2, 6, 7, 0, 0, 0],
+} as const;
+
+// Medium/Hard anti-lock tuning:
+// These are optimized pair assignments for the remaining 20 levels.
+// Hard levels may still create narrow branches, but deadlock frequency is significantly reduced.
+const ADVANCED_PAIR_TYPE_TUNING: PairTypeIndicesByLevelId = {
+  oasis_medium_001: [0, 0, 1, 2, 0, 4, 7, 3, 5, 7, 2, 6, 2, 3, 1, 2, 1, 4, 2, 0, 0, 6, 6, 5, 3],
+  oasis_medium_002: [5, 3, 1, 5, 0, 6, 6, 5, 1, 0, 3, 6, 6, 6, 6, 3, 7, 7, 7, 4, 2, 6, 6, 1, 2, 3],
+  oasis_medium_003: [2, 6, 2, 3, 6, 6, 1, 5, 1, 0, 7, 0, 3, 5, 7, 6, 1, 2, 3, 2, 6, 0, 0, 7, 6, 4, 5],
+  oasis_medium_004: [3, 7, 1, 6, 4, 5, 6, 2, 7, 0, 0, 0, 5, 7, 3, 5, 4, 3, 7, 2, 2, 0, 5, 1, 2, 5, 2, 0],
+  oasis_medium_005: [5, 7, 3, 6, 6, 1, 7, 4, 4, 3, 3, 0, 6, 2, 3, 7, 6, 2, 6, 1, 4, 3, 6, 6, 4, 7, 1, 7, 6],
+  oasis_medium_006: [5, 6, 3, 6, 0, 1, 6, 0, 3, 6, 4, 4, 2, 6, 6, 3, 3, 3, 6, 3, 1, 4, 0, 3, 7, 6, 4, 0, 2, 2],
+  oasis_medium_007: [2, 6, 2, 2, 2, 4, 1, 6, 1, 7, 6, 6, 6, 7, 5, 0, 6, 2, 0, 5, 0, 6, 6, 4, 6, 0, 4, 2, 3, 0, 1],
+  oasis_medium_008: [4, 2, 1, 2, 5, 7, 3, 2, 3, 7, 3, 0, 5, 0, 2, 7, 7, 7, 6, 2, 1, 0, 1, 7, 5, 2, 6, 1, 1, 5, 0, 5],
+  oasis_medium_009: [5, 5, 3, 5, 0, 1, 0, 2, 2, 3, 1, 1, 2, 0, 0, 7, 3, 6, 6, 2, 4, 1, 3, 2, 2, 0, 0, 0, 1, 6, 6, 3, 3],
+  oasis_medium_010: [1, 5, 0, 5, 1, 3, 3, 1, 0, 4, 6, 6, 1, 7, 2, 7, 0, 1, 4, 5, 6, 4, 1, 5, 5, 6, 4, 1, 1, 6, 4, 1, 4, 6],
+  oasis_hard_001: [4, 0, 7, 7, 2, 2, 7, 7, 6, 5, 1, 1, 6, 3, 1, 3, 7, 7, 0, 1, 1, 1, 2, 7, 6, 2, 6, 1, 2, 7, 4, 6, 7, 5, 5],
+  oasis_hard_002: [2, 7, 4, 3, 4, 0, 6, 6, 0, 2, 3, 2, 4, 5, 2, 5, 4, 4, 3, 0, 4, 0, 3, 2, 0, 5, 7, 0, 5, 2, 2, 0, 1, 0, 5, 2],
+  oasis_hard_003: [7, 1, 2, 2, 0, 2, 5, 2, 0, 6, 3, 2, 6, 2, 0, 1, 0, 4, 1, 1, 7, 1, 0, 0, 4, 2, 7, 6, 4, 1, 0, 6, 6, 6, 0, 6, 0],
+  oasis_hard_004: [6, 7, 0, 4, 3, 6, 5, 6, 7, 0, 6, 5, 3, 2, 3, 6, 1, 4, 3, 3, 0, 6, 6, 0, 2, 0, 7, 2, 0, 0, 0, 2, 2, 2, 2, 6, 6, 5],
+  oasis_hard_005: [0, 3, 7, 1, 7, 6, 5, 5, 4, 0, 5, 3, 6, 3, 5, 7, 5, 1, 5, 1, 0, 6, 7, 4, 0, 0, 1, 0, 4, 5, 0, 4, 6, 5, 5, 5, 6, 2, 7],
+  oasis_hard_006: [7, 2, 0, 6, 6, 4, 3, 2, 3, 1, 1, 2, 3, 3, 2, 2, 5, 0, 5, 5, 7, 3, 1, 7, 5, 0, 6, 1, 7, 5, 3, 3, 0, 2, 0, 4, 7, 2, 2, 2],
+  oasis_hard_007: [2, 2, 5, 6, 1, 4, 3, 5, 3, 3, 5, 7, 2, 7, 0, 5, 4, 2, 5, 1, 7, 3, 0, 3, 1, 3, 7, 0, 2, 5, 7, 6, 2, 7, 3, 7, 7, 4, 2, 1, 2],
+  oasis_hard_008: [5, 6, 7, 0, 5, 6, 3, 2, 1, 1, 7, 0, 1, 0, 1, 4, 6, 1, 0, 6, 6, 3, 2, 5, 2, 1, 1, 2, 4, 5, 1, 4, 0, 5, 1, 6, 1, 1, 6, 1, 1, 6],
+  oasis_hard_009: [2, 2, 1, 7, 2, 5, 5, 0, 7, 0, 4, 3, 4, 4, 6, 6, 4, 6, 7, 2, 3, 2, 2, 0, 1, 4, 6, 5, 3, 6, 1, 3, 6, 5, 2, 6, 1, 5, 2, 1, 2, 7, 4],
+  oasis_hard_010: [6, 1, 4, 5, 3, 1, 0, 1, 2, 4, 6, 1, 7, 0, 6, 6, 3, 1, 4, 1, 2, 1, 6, 6, 2, 5, 0, 1, 5, 2, 0, 3, 2, 0, 5, 0, 6, 7, 2, 2, 5, 2, 0, 5],
+} as const;
+
 const LEVELS: LevelDefinition[] = buildLevelCatalog();
 
 for (const level of LEVELS) {
@@ -290,7 +334,10 @@ function buildLevelCatalog(): LevelDefinition[] {
       const levelId = `${difficultyBlueprints.idPrefix}_${levelNumber}`;
       const seed = difficultyBlueprints.seedBase + index * 17;
       const solutionPath = createAccessibleSolutionPath(levelId, blueprint.layoutLayers, seed);
-      const tileTypesById = createTileTypesByVariant(solutionPath, seed);
+      const tunedPairTypeIndices = EASY_PAIR_TYPE_TUNING[levelId] ?? ADVANCED_PAIR_TYPE_TUNING[levelId];
+      const tileTypesById = tunedPairTypeIndices
+        ? createTileTypesFromPairTypeIndices(solutionPath, tunedPairTypeIndices)
+        : createTileTypesByVariant(solutionPath, seed);
 
       levels.push({
         id: levelId,
@@ -341,6 +388,34 @@ function createTileTypesByVariant(
     }
 
     const tileType = pool[poolIndex];
+    const [firstTileId, secondTileId] = solutionPath[pairIndex];
+    tileTypesById[firstTileId] = tileType;
+    tileTypesById[secondTileId] = tileType;
+  }
+
+  return tileTypesById;
+}
+
+function createTileTypesFromPairTypeIndices(
+  solutionPath: Array<[number, number]>,
+  pairTypeIndices: readonly number[],
+): string[] {
+  if (pairTypeIndices.length !== solutionPath.length) {
+    throw new Error(
+      `Pair type tuning has ${pairTypeIndices.length} entries, expected ${solutionPath.length}.`,
+    );
+  }
+
+  const pool = TILE_TYPES.slice();
+  const poolSize = pool.length;
+  if (poolSize === 0) {
+    throw new Error('Tile type pool is empty.');
+  }
+
+  const tileTypesById = new Array<string>(solutionPath.length * 2).fill(pool[0]);
+  for (let pairIndex = 0; pairIndex < solutionPath.length; pairIndex++) {
+    const normalizedTypeIndex = normalizeModulo(pairTypeIndices[pairIndex], poolSize);
+    const tileType = pool[normalizedTypeIndex];
     const [firstTileId, secondTileId] = solutionPath[pairIndex];
     tileTypesById[firstTileId] = tileType;
     tileTypesById[secondTileId] = tileType;

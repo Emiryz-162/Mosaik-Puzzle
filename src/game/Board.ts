@@ -64,6 +64,7 @@ export class Board {
   private isRotatingLayout: boolean = false;
   private layoutRotationTween?: Phaser.Tweens.Tween;
   private playfieldBounds?: BoardPlayfieldBounds;
+  private forcedAccessibleTileIds: Set<number> = new Set<number>();
 
   constructor(scene: Phaser.Scene, onTileClick: (tile: Tile) => void) {
     this.scene = scene;
@@ -86,6 +87,7 @@ export class Board {
     this.layoutRotationAngle = 0;
     this.layoutQuarterTurn = 0;
     this.isRotatingLayout = false;
+    this.forcedAccessibleTileIds.clear();
 
     this.tiles = parsedLayout.tilesByLayer.map((layerTiles, layerIndex) =>
       layerTiles.map((layoutTile) => {
@@ -139,6 +141,7 @@ export class Board {
   isTileAccessible(tile: Tile, ignoredTileIds?: Set<number>): boolean {
     if (tile.isRemoved) return false;
     if (ignoredTileIds?.has(tile.id)) return false;
+    if (this.forcedAccessibleTileIds.has(tile.id)) return true;
 
     for (let upperLayerIndex = 0; upperLayerIndex < tile.layer; upperLayerIndex++) {
       const upperLayer = this.tiles[upperLayerIndex] ?? [];
@@ -153,6 +156,13 @@ export class Board {
   }
 
   refreshAccessibility(): void {
+    for (const tileId of Array.from(this.forcedAccessibleTileIds)) {
+      const tile = this.getTileById(tileId);
+      if (!tile || tile.isRemoved) {
+        this.forcedAccessibleTileIds.delete(tileId);
+      }
+    }
+
     for (const layer of this.tiles) {
       for (const tile of layer) {
         if (!tile.isRemoved && !tile.isRemoving) {
@@ -250,6 +260,53 @@ export class Board {
     }
 
     return undefined;
+  }
+
+  rescueStalemate(): [Tile, Tile] | undefined {
+    const existingPair = this.getAccessibleMatchingPair();
+    if (existingPair) {
+      return existingPair;
+    }
+
+    const activeTiles = this.getActiveTiles().filter(tile => !tile.isRemoving);
+    if (activeTiles.length < 2) {
+      return undefined;
+    }
+
+    const accessibleTiles = activeTiles.filter(tile => this.isTileAccessible(tile));
+    if (accessibleTiles.length === 0) {
+      return undefined;
+    }
+
+    let firstTile: Tile;
+    let secondTile: Tile | undefined;
+    if (accessibleTiles.length === 1) {
+      firstTile = accessibleTiles[0];
+      secondTile = this.pickStalematePartner(firstTile, activeTiles);
+      if (!secondTile) {
+        return undefined;
+      }
+      this.forcedAccessibleTileIds.add(secondTile.id);
+    } else {
+      const seed = activeTiles.length + this.layoutQuarterTurn * 17;
+      const firstIndex = normalizePositiveModulo(seed, accessibleTiles.length);
+      firstTile = accessibleTiles[firstIndex];
+      accessibleTiles.splice(firstIndex, 1);
+      const secondIndex = normalizePositiveModulo(seed * 3 + firstTile.id, accessibleTiles.length);
+      secondTile = accessibleTiles[secondIndex];
+    }
+
+    const rescueType = firstTile.type;
+    secondTile.setType(rescueType);
+    this.forcedAccessibleTileIds.add(firstTile.id);
+    this.forcedAccessibleTileIds.add(secondTile.id);
+    this.refreshAccessibility();
+
+    if (!this.isTileAccessible(firstTile) || !this.isTileAccessible(secondTile)) {
+      return undefined;
+    }
+
+    return [firstTile, secondTile];
   }
 
   rotateLayoutByQuarterTurns(
@@ -731,6 +788,16 @@ export class Board {
     return this.tiles.flat().filter(tile => !tile.isRemoved);
   }
 
+  private pickStalematePartner(firstTile: Tile, activeTiles: Tile[]): Tile | undefined {
+    const candidates = activeTiles
+      .filter(tile => tile.id !== firstTile.id)
+      .sort((a, b) => {
+        if (a.layer !== b.layer) return a.layer - b.layer;
+        return a.id - b.id;
+      });
+    return candidates[0];
+  }
+
   private overlaps(a: Tile, b: Tile): boolean {
     // Treat near-touching corners/edges as overlap to avoid visual "front-pass" artifacts.
     const overlapPadding = 1;
@@ -760,4 +827,8 @@ function normalizeQuarterTurns(value: number): 0 | 1 | 2 | 3 {
 
 function normalizeQuarterTurnIndex(value: number): 0 | 1 | 2 | 3 {
   return normalizeQuarterTurns(value);
+}
+
+function normalizePositiveModulo(value: number, mod: number): number {
+  return ((value % mod) + mod) % mod;
 }
