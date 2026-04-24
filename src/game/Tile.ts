@@ -59,6 +59,9 @@ const WHITE_BARRIER_PADDING_Y = 5;
 
 const MATCH_FLASH_COLOR = 0xdff2c6;
 const MATCH_FLASH_ALPHA = 0.34;
+const REWIND_POP_START_SCALE = 0.86;
+const REWIND_POP_MIN_DURATION = 90;
+const REWIND_POP_MAX_DURATION = 160;
 const REMOVE_DROP_MIN = 2;
 const REMOVE_DURATION_MIN = 140;
 const REMOVE_DURATION_MAX = 180;
@@ -471,6 +474,43 @@ export class Tile implements ITileData {
         }
       },
     });
+  }
+
+  playRewindPop(duration: number): void {
+    if (this.isRemoved || this.isRemoving || !this.faceBase.active) return;
+
+    const popTargets = [
+      this.tileShell,
+      this.sprite,
+      this.whitePlate,
+      this.matchFlashOverlay,
+      this.wrongFlashOverlay,
+    ];
+    const baseScales = popTargets.map(target => ({
+      target,
+      scaleX: target.scaleX,
+      scaleY: target.scaleY,
+    }));
+    const popDuration = Phaser.Math.Clamp(
+      Math.round(duration * 0.28),
+      REWIND_POP_MIN_DURATION,
+      REWIND_POP_MAX_DURATION,
+    );
+
+    this.scene.tweens.killTweensOf(popTargets);
+    for (const entry of baseScales) {
+      entry.target.setScale(
+        entry.scaleX * REWIND_POP_START_SCALE,
+        entry.scaleY * REWIND_POP_START_SCALE,
+      );
+      this.scene.tweens.add({
+        targets: entry.target,
+        scaleX: entry.scaleX,
+        scaleY: entry.scaleY,
+        duration: popDuration,
+        ease: 'Back.Out',
+      });
+    }
   }
 
   playWrongSelectionShake(duration: number): void {

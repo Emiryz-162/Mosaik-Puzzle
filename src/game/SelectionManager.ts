@@ -147,7 +147,7 @@ export class SelectionManager {
       if (restoredTiles.length > 0) {
         this.state = GameState.REVEALING;
         for (const tile of restoredTiles) {
-          tile.playHintPulse(UNDO_REWIND_DURATION);
+          tile.playRewindPop(UNDO_REWIND_DURATION);
         }
         this.board.revealTemporarily(restoredTiles, () => {
           this.state = GameState.IDLE;
