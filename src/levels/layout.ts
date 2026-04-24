@@ -130,18 +130,6 @@ export function parseLayoutLayers(levelId: string, layoutLayers: LevelLayoutLaye
   };
 }
 
-export function computeTileCountFromLayout(layoutLayers: LevelLayoutLayer[]): number {
-  let total = 0;
-  for (const rows of layoutLayers) {
-    for (const row of rows) {
-      for (const cell of row) {
-        if (cell === '#') total += 1;
-      }
-    }
-  }
-  return total;
-}
-
 export function buildBlockerMapFromLayout(parsed: ParsedLayout): Map<number, Set<number>> {
   const positionedTiles = toPositionedTiles(parsed);
   const blockers = new Map<number, Set<number>>();

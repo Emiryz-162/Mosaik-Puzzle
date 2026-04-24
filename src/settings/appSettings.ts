@@ -2,7 +2,7 @@ export type AppSettingKey = 'music' | 'sfx' | 'haptic' | 'zenParticles' | 'cinem
 
 export type AppSettings = Record<AppSettingKey, boolean>;
 
-export const APP_SETTINGS_STORAGE_KEY = 'mosaik_app_settings_v1';
+const APP_SETTINGS_STORAGE_KEY = 'mosaik_app_settings_v1';
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
   music: true,

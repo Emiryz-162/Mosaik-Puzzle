@@ -3,7 +3,6 @@ import { MAIN_MENU_BACKGROUND_FILENAME } from '../config';
 import { DEFAULT_LEVEL_ID, getLevelById, listLevels } from '../levels/catalog';
 import type { LevelDefinition } from '../levels/types';
 import { getAllLevelProgress, type LevelProgress } from '../progress/levelProgress';
-import { readAppSettings } from '../settings/appSettings';
 
 type LevelSelectStartData = {
   levelId?: string;
@@ -13,8 +12,6 @@ interface UiMetrics {
   isMobile: boolean;
   safeTopMinPx: number;
 }
-
-type HapticPattern = 'light' | 'medium' | 'heavy' | 'success' | 'error';
 
 const getUiMetrics = (): UiMetrics => {
   const isCoarse = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
@@ -83,7 +80,6 @@ export class LevelSelectScene extends Phaser.Scene {
   private levelButtons: HTMLButtonElement[] = [];
   private playButton: HTMLButtonElement | null = null;
   private isTransitioning = false;
-  private hapticEnabled = true;
 
   constructor() {
     super({ key: 'LevelSelectScene' });
@@ -101,7 +97,6 @@ export class LevelSelectScene extends Phaser.Scene {
   create(data?: LevelSelectStartData): void {
     this.cameras.main.roundPixels = false;
     this.isTransitioning = false;
-    this.hapticEnabled = readAppSettings().haptic;
     this.theme = buildLevelTheme();
     this.levels = listLevels();
     this.progressByLevelId = getAllLevelProgress();
@@ -419,42 +414,5 @@ export class LevelSelectScene extends Phaser.Scene {
       this.startSelectedLevel();
     }
   };
-
-  private triggerHaptic(type: HapticPattern): void {
-    if (!this.hapticEnabled) return;
-    const trigger = (window as unknown as { triggerHaptic?: (pattern: HapticPattern) => void }).triggerHaptic;
-    if (typeof trigger === 'function') {
-      try {
-        trigger(type);
-        return;
-      } catch {
-        // Fall back to Vibration API when host bridge is unavailable.
-      }
-    }
-
-    if (typeof window === 'undefined' || typeof navigator === 'undefined') return;
-    if (typeof navigator.vibrate !== 'function') return;
-    const isTouchDevice =
-      navigator.maxTouchPoints > 0 ||
-      (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches);
-    if (!isTouchDevice) return;
-
-    const pattern: number | number[] =
-      type === 'heavy'
-        ? 36
-        : type === 'medium'
-          ? 24
-          : type === 'success'
-            ? [18, 40, 24]
-            : type === 'error'
-              ? [30, 50, 30]
-              : 14;
-
-    try {
-      navigator.vibrate(pattern);
-    } catch {
-      // Ignore unsupported vibration calls gracefully.
-    }
-  }
 }
 

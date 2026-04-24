@@ -3,7 +3,6 @@ export const CANVAS_HEIGHT = 600;
 
 export const TILE_SIZE = 76;
 export const TILE_GAP = 25;
-export const TILE_STEP = TILE_SIZE + TILE_GAP;
 export const TILE_FACE_WIDTH_RATIO = 0.76;
 export const TILE_FACE_HEIGHT_RATIO = 1.02;
 export const TILE_BASE_TEXTURE_KEY = 'tile_base_template';
@@ -43,7 +42,5 @@ export const ROTATION_ANIM_DURATION = 560;
 
 export const COLOR_SELECTED_BORDER = 0xb8b8b8;
 export const COLOR_MATCH_CONFIRM_BORDER = 0x9ddc7f;
-export const COLOR_COVERED_OVERLAY = 0x000000;
-export const COVERED_ALPHA = 0.58; // covered tiles appear darker
 export const ACCESSIBLE_ALPHA = 1.0;
 export const SELECTED_BORDER_WIDTH = 1;

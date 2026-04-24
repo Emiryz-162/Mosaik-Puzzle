@@ -202,7 +202,6 @@ export class GameScene extends Phaser.Scene {
   private hudStatsShadow!: Phaser.GameObjects.Rectangle;
   private hudStatsBg!: Phaser.GameObjects.Rectangle;
   private hudStatsBorder!: Phaser.GameObjects.Rectangle;
-  private hudStatsGlaze!: Phaser.GameObjects.Rectangle;
   private moveCount: number = 0;
   private moveText!: Phaser.GameObjects.Text;
   private levelText!: Phaser.GameObjects.Text;
@@ -262,6 +261,7 @@ export class GameScene extends Phaser.Scene {
   private activeThemeFolder: ThemeFolder = TILE_THEME_SEQUENCE[0].folder;
   private ambienceSound?: Phaser.Sound.BaseSound;
   private ambienceSoundKey?: string;
+  private pendingAmbienceLoadKey?: string;
   private settingsState: AppSettings = { ...DEFAULT_APP_SETTINGS };
 
   constructor() {
@@ -316,19 +316,10 @@ export class GameScene extends Phaser.Scene {
     }
 
     this.preloadSfxAssets();
-    this.preloadAmbienceAssets();
   }
 
   private preloadSfxAssets(): void {
     for (const asset of Object.values(SFX_ASSETS)) {
-      if (!this.cache.audio.exists(asset.key)) {
-        this.load.audio(asset.key, asset.path);
-      }
-    }
-  }
-
-  private preloadAmbienceAssets(): void {
-    for (const asset of Object.values(AMBIENCE_ASSETS)) {
       if (!this.cache.audio.exists(asset.key)) {
         this.load.audio(asset.key, asset.path);
       }
@@ -393,9 +384,24 @@ export class GameScene extends Phaser.Scene {
 
     const ambienceAsset = AMBIENCE_ASSETS[this.activeThemeFolder];
     if (!this.cache.audio.exists(ambienceAsset.key)) {
-      this.stopAmbience();
+      if (this.pendingAmbienceLoadKey === ambienceAsset.key) {
+        return;
+      }
+
+      this.pendingAmbienceLoadKey = ambienceAsset.key;
+      this.load.audio(ambienceAsset.key, ambienceAsset.path);
+      this.load.once(Phaser.Loader.Events.COMPLETE, () => {
+        if (this.pendingAmbienceLoadKey === ambienceAsset.key) {
+          this.pendingAmbienceLoadKey = undefined;
+        }
+        this.syncAmbienceState();
+      });
+      if (!this.load.isLoading()) {
+        this.load.start();
+      }
       return;
     }
+    this.pendingAmbienceLoadKey = undefined;
 
     if (this.ambienceSound && this.ambienceSoundKey === ambienceAsset.key) {
       if (!this.ambienceSound.isPlaying) {
@@ -1189,9 +1195,6 @@ export class GameScene extends Phaser.Scene {
     this.hudStatsBorder = this.add.rectangle(0, 0, 312, 102, this.theme.colors.ink700, 0)
       .setDepth(298)
       .setStrokeStyle(2, this.theme.colors.gold, 0.9);
-    this.hudStatsGlaze = this.add.rectangle(0, 0, 10, 10, 0, 0)
-      .setDepth(299)
-      .setVisible(false);
 
     this.moveText = this.add.text(0, 0, '0', {
       fontFamily: this.theme.fonts.ui,

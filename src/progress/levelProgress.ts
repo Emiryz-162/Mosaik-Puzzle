@@ -17,13 +17,6 @@ export function recordLevelCompletion(levelId: string): LevelProgress {
   return nextProgress;
 }
 
-export function getLevelProgress(levelId: string): LevelProgress {
-  const record = readProgressRecord();
-  return record[levelId] ?? {
-    completed: false,
-  };
-}
-
 export function getAllLevelProgress(): StoredProgressRecord {
   return readProgressRecord();
 }

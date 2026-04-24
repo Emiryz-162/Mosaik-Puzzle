@@ -48,12 +48,11 @@ export class Board {
   private scene: Phaser.Scene;
   // tiles[layer][index] - layer 0 = top (smallest), layer N-1 = bottom (widest)
   tiles: Tile[][] = [];
+  private tileById: Map<number, Tile> = new Map<number, Tile>();
   private onTileClick: (tile: Tile) => void;
   private viewWidth: number = CANVAS_WIDTH;
   private viewHeight: number = CANVAS_HEIGHT;
   private tileSize: number = TILE_SIZE;
-  private tileGapX: number = TILE_GAP;
-  private tileGapY: number = TILE_GAP + VERTICAL_GAP_EXTRA;
   private tileStepX: number = Tile.getTemplateMetrics(TILE_SIZE).faceWidth + TILE_GAP;
   private tileStepY: number = Tile.getTemplateMetrics(TILE_SIZE).faceHeight + TILE_GAP + VERTICAL_GAP_EXTRA;
   private layerBounds: LayerBounds[] = [];
@@ -102,6 +101,12 @@ export class Board {
         return tile;
       }),
     );
+    this.tileById.clear();
+    for (const layer of this.tiles) {
+      for (const tile of layer) {
+        this.tileById.set(tile.id, tile);
+      }
+    }
 
     this.applyLevelDefinition(levelDefinition);
     this.refreshAccessibility();
@@ -221,11 +226,7 @@ export class Board {
   }
 
   getTileById(tileId: number): Tile | undefined {
-    for (const layer of this.tiles) {
-      const found = layer.find(tile => tile.id === tileId);
-      if (found) return found;
-    }
-    return undefined;
+    return this.tileById.get(tileId);
   }
 
   restoreTiles(tileIds: number[]): Tile[] {
@@ -444,8 +445,6 @@ export class Board {
       refreshStackOffsets();
     }
 
-    this.tileGapX = gapX;
-    this.tileGapY = gapY;
     this.tileSize = normalizedSize;
     this.tileStepX = template.faceWidth + gapX;
     this.tileStepY = template.faceHeight + gapY;

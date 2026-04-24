@@ -16,8 +16,6 @@ type MainMenuStartData = {
   levelId?: string;
 };
 
-type HapticPattern = 'light' | 'medium' | 'heavy' | 'success' | 'error';
-
 type MenuButtonVariant = 'primary' | 'secondary' | 'utility';
 
 type MenuButtonUI = {
@@ -231,43 +229,6 @@ export class MainMenuScene extends Phaser.Scene {
     }
     if (!this.textures.exists(MainMenuScene.SETTINGS_CLOSE_ICON_KEY)) {
       this.load.image(MainMenuScene.SETTINGS_CLOSE_ICON_KEY, '/assets/icons/close.svg');
-    }
-  }
-
-  private triggerHaptic(type: HapticPattern): void {
-    if (!this.menuSettings.haptic) return;
-    const trigger = (window as unknown as { triggerHaptic?: (pattern: HapticPattern) => void }).triggerHaptic;
-    if (typeof trigger === 'function') {
-      try {
-        trigger(type);
-        return;
-      } catch {
-        // Fall back to Vibration API when host bridge is unavailable.
-      }
-    }
-
-    if (typeof window === 'undefined' || typeof navigator === 'undefined') return;
-    if (typeof navigator.vibrate !== 'function') return;
-    const isTouchDevice =
-      navigator.maxTouchPoints > 0 ||
-      (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches);
-    if (!isTouchDevice) return;
-
-    const pattern: number | number[] =
-      type === 'heavy'
-        ? 36
-        : type === 'medium'
-          ? 24
-          : type === 'success'
-            ? [18, 40, 24]
-            : type === 'error'
-              ? [30, 50, 30]
-              : 14;
-
-    try {
-      navigator.vibrate(pattern);
-    } catch {
-      // Ignore unsupported vibration calls gracefully.
     }
   }
 
@@ -958,7 +919,7 @@ export class MainMenuScene extends Phaser.Scene {
   }
 
   private animatePetal(petal: Phaser.GameObjects.Ellipse): void {
-    const { width, height } = this.scale.gameSize;
+    const { height } = this.scale.gameSize;
     const fallDuration = Phaser.Math.Between(9000, 14000);
     const driftDistance = Phaser.Math.Between(-140, 140);
 

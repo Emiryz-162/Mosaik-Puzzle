@@ -49,8 +49,6 @@ const SELECTED_SCALE_BOOST = 0.022;
 const SELECTED_ANIM_DURATION = 120;
 
 const FACE_FILL_COLOR = 0xf6f1e8;
-const SIDE_FILL_COLOR = 0x8b8173;
-const SIDE_FILL_COLOR_ACCESSIBLE = 0xddd5c9;
 const FRAME_COLOR = 0x171717;
 const WHITE_BARRIER_ANIM_START_ALPHA = 0;
 const WHITE_BARRIER_ALPHA = 0.96;
@@ -123,11 +121,6 @@ export class Tile implements ITileData {
   private baseTileShellDisplayHeight: number = this.currentFaceHeight + this.currentBottomThickness;
   private baseIconDisplayWidth: number = Math.max(8, Math.round(this.currentFaceWidth * ICON_MAX_WIDTH_RATIO));
   private baseIconDisplayHeight: number = Math.max(8, Math.round(this.currentFaceHeight * ICON_MAX_HEIGHT_RATIO));
-
-  private showBottomExtrusion: boolean = true;
-  private showRightExtrusion: boolean = true;
-  private showRightTopEdge: boolean = true;
-  private showRightOuterEdge: boolean = true;
 
   // Empty tile template model:
   // - front (top) face
@@ -367,15 +360,11 @@ export class Tile implements ITileData {
   }
 
   setExtrusionVisibility(
-    showBottom: boolean,
-    showRight: boolean,
-    showRightTopEdge: boolean = true,
-    showRightOuterEdge: boolean = true,
+    _showBottom: boolean,
+    _showRight: boolean,
+    _showRightTopEdge: boolean = true,
+    _showRightOuterEdge: boolean = true,
   ): void {
-    this.showBottomExtrusion = showBottom;
-    this.showRightExtrusion = showRight;
-    this.showRightTopEdge = showRightTopEdge;
-    this.showRightOuterEdge = showRightOuterEdge;
     this.updateVisualState();
   }
 
@@ -1098,28 +1087,6 @@ export class Tile implements ITileData {
     }
 
     this.layerShadow.setAlpha(ACCESSIBLE_ALPHA);
-  }
-
-  private drawAngledBorder(startX: number, startY: number, endX: number, endY: number, width: number): void {
-    const dx = endX - startX;
-    const dy = endY - startY;
-    const length = Math.hypot(dx, dy);
-    if (length <= 0.001) return;
-
-    const halfWidth = Math.max(0.5, width / 2);
-    const normalX = -(dy / length) * halfWidth;
-    const normalY = (dx / length) * halfWidth;
-
-    this.sideMesh.fillStyle(FRAME_COLOR, 1);
-    this.sideMesh.fillPoints(
-      [
-        new Phaser.Math.Vector2(startX + normalX, startY + normalY),
-        new Phaser.Math.Vector2(endX + normalX, endY + normalY),
-        new Phaser.Math.Vector2(endX - normalX, endY - normalY),
-        new Phaser.Math.Vector2(startX - normalX, startY - normalY),
-      ],
-      true,
-    );
   }
 
   private updateRenderDepths(): void {
