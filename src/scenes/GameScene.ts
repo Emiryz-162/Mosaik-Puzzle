@@ -1871,7 +1871,7 @@ export class GameScene extends Phaser.Scene {
       ui(isPhone ? 24 : 28),
       ui(isPhone ? 44 : 50),
     );
-    const moveDisplayFont = Math.round(moveFont * 1.12);
+    const moveDisplayFont = Math.round(moveFont * 0.95);
     this.moveText.setFontSize(`${moveDisplayFont}px`);
     this.moveText.setStroke('#130d0c', Math.max(2, Math.round(moveDisplayFont * 0.12)));
     const moveLabelFont = Phaser.Math.Clamp(
@@ -1890,9 +1890,9 @@ export class GameScene extends Phaser.Scene {
       ui(isPhone ? 142 : 220),
     );
     const statsHeight = Phaser.Math.Clamp(
-      Math.round(moveFont * 1.44),
-      ui(isPhone ? 54 : 48),
-      ui(isPhone ? 88 : 92),
+      Math.round(moveFont * 1.95),
+      ui(isPhone ? 74 : 72),
+      ui(isPhone ? 128 : 140),
     );
     const topInsetY = Math.max(platformTopSafeInset + ui(4), pad, ui(14));
     const topInsetX = Math.max(pad, ui(12));
@@ -1928,13 +1928,16 @@ export class GameScene extends Phaser.Scene {
       Math.max(ui(10), Math.round(statsWidth * 0.04)) +
       statsWidth / 2,
     );
-    const statsX = isPhone
-      ? Phaser.Math.Clamp(Math.round(width / 2), minCenterX, maxCenterX)
-      : shouldWrapTopStats
-        ? Phaser.Math.Clamp(Math.round(width / 2), minCenterX, maxCenterX)
-        : maxStatsX >= minStatsX
-          ? maxStatsX
-          : Phaser.Math.Clamp(Math.round((maxStatsX + minStatsX) / 2), minCenterX, maxCenterX);
+    const centeredStatsX = Phaser.Math.Clamp(Math.round(width / 2), minCenterX, maxCenterX);
+    const rightAlignedStatsX = maxStatsX >= minStatsX
+      ? maxStatsX
+      : Phaser.Math.Clamp(Math.round((maxStatsX + minStatsX) / 2), minCenterX, maxCenterX);
+    const isDesktopHud = !isPhone && !isCoarsePointer;
+    const statsX = isDesktopHud
+      ? centeredStatsX
+      : isPhone || shouldWrapTopStats
+        ? centeredStatsX
+        : rightAlignedStatsX;
     const statsY = shouldWrapTopStats
       ? Phaser.Math.Clamp(
         Math.round(topY + topIconDiameter / 2 + statsHeight / 2 + ui(8)),
@@ -2459,4 +2462,3 @@ export class GameScene extends Phaser.Scene {
     this.background.setScale(coverScale);
   }
 }
-
