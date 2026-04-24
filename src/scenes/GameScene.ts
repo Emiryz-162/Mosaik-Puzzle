@@ -2011,21 +2011,42 @@ export class GameScene extends Phaser.Scene {
       ) + Math.max(ui(isPhone ? 14 : 10), Math.round(topIconDiameter * 0.16)),
     );
     const playfieldSideInset = Math.max(pad, ui(8));
-    const playfieldTopRaw = Phaser.Math.Clamp(topHudBottom, ui(8), height - ui(140));
-    const playfieldBottomRaw = Phaser.Math.Clamp(
-      bottomHudTop,
-      playfieldTopRaw + ui(120),
+    const topUiBand = Math.round(topHudBottom + Math.max(ui(6), Math.round(topIconDiameter * 0.1)));
+    const bottomUiBand = Math.round(
+      (height - bottomHudTop) + Math.max(ui(6), Math.round(bottomIconDiameter * 0.1)),
+    );
+    const symmetricBand = Math.max(topUiBand, bottomUiBand);
+
+    const minPlayfieldTop = topHudBottom + Math.max(ui(4), Math.round(topIconDiameter * 0.06));
+    const maxPlayfieldBottom = bottomHudTop - Math.max(ui(4), Math.round(bottomIconDiameter * 0.06));
+    const minPlayfieldHeight = ui(isPhone ? 134 : 126);
+
+    let playfieldTop = symmetricBand;
+    let playfieldBottom = height - symmetricBand;
+
+    playfieldTop = Math.max(playfieldTop, minPlayfieldTop);
+    playfieldBottom = Math.min(playfieldBottom, maxPlayfieldBottom);
+
+    if (playfieldBottom - playfieldTop < minPlayfieldHeight) {
+      playfieldTop = minPlayfieldTop;
+      playfieldBottom = maxPlayfieldBottom;
+    }
+
+    const targetCenterY = height / 2;
+    const currentCenterY = (playfieldTop + playfieldBottom) / 2;
+    const desiredShift = targetCenterY - currentCenterY;
+    const maxShiftUp = playfieldTop - minPlayfieldTop;
+    const maxShiftDown = maxPlayfieldBottom - playfieldBottom;
+    const appliedShift = Phaser.Math.Clamp(desiredShift, -maxShiftUp, maxShiftDown);
+    playfieldTop += appliedShift;
+    playfieldBottom += appliedShift;
+
+    playfieldTop = Phaser.Math.Clamp(playfieldTop, ui(8), height - ui(140));
+    playfieldBottom = Phaser.Math.Clamp(
+      playfieldBottom,
+      playfieldTop + ui(120),
       height - platformBottomSafeInset - ui(isPhone ? 10 : 6),
     );
-    // Keep tile sizing stable by preserving playfield height and only lifting its Y position.
-    const playfieldLift = Math.max(
-      ui(isPhone ? 16 : 10),
-      Math.round(bottomIconDiameter * (isPhone ? 0.16 : 0.12)),
-    );
-    const maxLift = Math.max(0, playfieldTopRaw - ui(8));
-    const appliedLift = Math.min(playfieldLift, maxLift);
-    const playfieldTop = playfieldTopRaw - appliedLift;
-    const playfieldBottom = playfieldBottomRaw - appliedLift;
     const playfieldBounds: BoardPlayfieldBounds = {
       x: playfieldSideInset,
       y: playfieldTop,

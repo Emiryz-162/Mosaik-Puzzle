@@ -59,14 +59,6 @@ const SHAPES = {
     '.####.',
     '......',
   ),
-  ring16: shape(
-    '.####.',
-    '.#..#.',
-    '.#..#.',
-    '.#..#.',
-    '.#..#.',
-    '.####.',
-  ),
   band18: shape(
     '.####.',
     '.####.',
@@ -74,30 +66,6 @@ const SHAPES = {
     '.####.',
     '..##..',
     '......',
-  ),
-  hourglass20: shape(
-    '.####.',
-    '..##..',
-    '..##..',
-    '.####.',
-    '.####.',
-    '.####.',
-  ),
-  petal22: shape(
-    '.####.',
-    '.####.',
-    '.####.',
-    '.####.',
-    '.####.',
-    '..##..',
-  ),
-  window24: shape(
-    '.####.',
-    '.####.',
-    '.####.',
-    '.####.',
-    '.####.',
-    '.####.',
   ),
 } as const;
 
@@ -115,12 +83,12 @@ const EASY_BLUEPRINTS: LevelBlueprint[] = [
   {
     name: 'Koi Terrace',
     rotationStepDegrees: 180,
-    layoutLayers: [SHAPES.mini8, SHAPES.cross12, SHAPES.bulb14],
+    layoutLayers: [SHAPES.mini8, SHAPES.seed10, SHAPES.core16],
   },
   {
     name: 'Petal Path',
     rotationStepDegrees: 180,
-    layoutLayers: [SHAPES.seed10, SHAPES.cross12, SHAPES.bulb14],
+    layoutLayers: [SHAPES.mini8, SHAPES.cross12, SHAPES.core16],
   },
   {
     name: 'Morning Tiles',
@@ -140,7 +108,7 @@ const EASY_BLUEPRINTS: LevelBlueprint[] = [
   {
     name: 'Drift Garden',
     rotationStepDegrees: 180,
-    layoutLayers: [SHAPES.seed10, SHAPES.ring16, SHAPES.band18],
+    layoutLayers: [SHAPES.seed10, SHAPES.core16, SHAPES.band18],
   },
   {
     name: 'Maple Walk',
@@ -163,47 +131,47 @@ const MEDIUM_BLUEPRINTS: LevelBlueprint[] = [
   {
     name: 'Autumn Arcade',
     rotationStepDegrees: 180,
-    layoutLayers: [SHAPES.mini8, SHAPES.cross12, SHAPES.bulb14, SHAPES.band18],
+    layoutLayers: [SHAPES.mini8, SHAPES.seed10, SHAPES.core16, SHAPES.band18],
   },
   {
     name: 'Ripple Cross',
     rotationStepDegrees: 180,
-    layoutLayers: [SHAPES.seed10, SHAPES.cross12, SHAPES.bulb14, SHAPES.band18],
+    layoutLayers: [SHAPES.mini8, SHAPES.cross12, SHAPES.core16, SHAPES.band18],
   },
   {
     name: 'Hidden Brook',
     rotationStepDegrees: 180,
-    layoutLayers: [SHAPES.seed10, SHAPES.cross12, SHAPES.ring16, SHAPES.band18],
+    layoutLayers: [SHAPES.seed10, SHAPES.cross12, SHAPES.core16, SHAPES.band18],
   },
   {
     name: 'Cinder Weave',
     rotationStepDegrees: 180,
-    layoutLayers: [SHAPES.cross12, SHAPES.cross12, SHAPES.ring16, SHAPES.band18],
+    layoutLayers: [SHAPES.cross12, SHAPES.cross12, SHAPES.core16, SHAPES.band18],
   },
   {
     name: 'Moon Corridor',
     rotationStepDegrees: 180,
-    layoutLayers: [SHAPES.seed10, SHAPES.bulb14, SHAPES.core16, SHAPES.hourglass20],
+    layoutLayers: [SHAPES.seed10, SHAPES.bulb14, SHAPES.band18, SHAPES.band18],
   },
   {
     name: 'Jade Mosaic',
     rotationStepDegrees: 180,
-    layoutLayers: [SHAPES.cross12, SHAPES.bulb14, SHAPES.ring16, SHAPES.hourglass20],
+    layoutLayers: [SHAPES.cross12, SHAPES.bulb14, SHAPES.band18, SHAPES.band18],
   },
   {
     name: 'Cedar Turn',
     rotationStepDegrees: 180,
-    layoutLayers: [SHAPES.bulb14, SHAPES.bulb14, SHAPES.core16, SHAPES.hourglass20],
+    layoutLayers: [SHAPES.bulb14, SHAPES.bulb14, SHAPES.band18, SHAPES.band18],
   },
   {
     name: 'Horizon Knot',
     rotationStepDegrees: 180,
-    layoutLayers: [SHAPES.cross12, SHAPES.core16, SHAPES.band18, SHAPES.hourglass20],
+    layoutLayers: [SHAPES.bulb14, SHAPES.core16, SHAPES.band18, SHAPES.band18],
   },
   {
     name: 'River Lattice',
     rotationStepDegrees: 180,
-    layoutLayers: [SHAPES.bulb14, SHAPES.core16, SHAPES.band18, SHAPES.hourglass20],
+    layoutLayers: [SHAPES.core16, SHAPES.core16, SHAPES.band18, SHAPES.band18],
   },
 ];
 
@@ -211,52 +179,52 @@ const HARD_BLUEPRINTS: LevelBlueprint[] = [
   {
     name: 'Temple Spiral',
     rotationStepDegrees: 180,
-    layoutLayers: [SHAPES.mini8, SHAPES.seed10, SHAPES.bulb14, SHAPES.band18, SHAPES.hourglass20],
+    layoutLayers: [SHAPES.mini8, SHAPES.seed10, SHAPES.core16, SHAPES.band18, SHAPES.band18],
   },
   {
     name: 'Crimson Vault',
     rotationStepDegrees: 180,
-    layoutLayers: [SHAPES.mini8, SHAPES.cross12, SHAPES.bulb14, SHAPES.band18, SHAPES.hourglass20],
+    layoutLayers: [SHAPES.mini8, SHAPES.cross12, SHAPES.core16, SHAPES.band18, SHAPES.band18],
   },
   {
     name: 'Obsidian Path',
     rotationStepDegrees: 180,
-    layoutLayers: [SHAPES.seed10, SHAPES.cross12, SHAPES.bulb14, SHAPES.band18, SHAPES.hourglass20],
+    layoutLayers: [SHAPES.seed10, SHAPES.cross12, SHAPES.core16, SHAPES.band18, SHAPES.band18],
   },
   {
     name: 'Echo Chamber',
     rotationStepDegrees: 180,
-    layoutLayers: [SHAPES.seed10, SHAPES.cross12, SHAPES.ring16, SHAPES.band18, SHAPES.hourglass20],
+    layoutLayers: [SHAPES.cross12, SHAPES.cross12, SHAPES.core16, SHAPES.band18, SHAPES.band18],
   },
   {
     name: 'Shifting Shrine',
     rotationStepDegrees: 180,
-    layoutLayers: [SHAPES.cross12, SHAPES.cross12, SHAPES.ring16, SHAPES.band18, SHAPES.hourglass20],
+    layoutLayers: [SHAPES.cross12, SHAPES.bulb14, SHAPES.core16, SHAPES.band18, SHAPES.band18],
   },
   {
     name: 'Night Atrium',
     rotationStepDegrees: 180,
-    layoutLayers: [SHAPES.seed10, SHAPES.bulb14, SHAPES.core16, SHAPES.band18, SHAPES.petal22],
+    layoutLayers: [SHAPES.bulb14, SHAPES.bulb14, SHAPES.core16, SHAPES.band18, SHAPES.band18],
   },
   {
     name: 'Frost Signal',
     rotationStepDegrees: 180,
-    layoutLayers: [SHAPES.cross12, SHAPES.bulb14, SHAPES.core16, SHAPES.band18, SHAPES.petal22],
+    layoutLayers: [SHAPES.bulb14, SHAPES.core16, SHAPES.core16, SHAPES.band18, SHAPES.band18],
   },
   {
     name: 'Ember Relay',
     rotationStepDegrees: 180,
-    layoutLayers: [SHAPES.bulb14, SHAPES.bulb14, SHAPES.core16, SHAPES.band18, SHAPES.petal22],
+    layoutLayers: [SHAPES.core16, SHAPES.core16, SHAPES.core16, SHAPES.band18, SHAPES.band18],
   },
   {
     name: 'Silent Axis',
     rotationStepDegrees: 180,
-    layoutLayers: [SHAPES.cross12, SHAPES.core16, SHAPES.band18, SHAPES.hourglass20, SHAPES.hourglass20],
+    layoutLayers: [SHAPES.core16, SHAPES.core16, SHAPES.band18, SHAPES.band18, SHAPES.band18],
   },
   {
     name: 'Final Prism',
     rotationStepDegrees: 180,
-    layoutLayers: [SHAPES.bulb14, SHAPES.core16, SHAPES.band18, SHAPES.hourglass20, SHAPES.hourglass20],
+    layoutLayers: [SHAPES.core16, SHAPES.band18, SHAPES.band18, SHAPES.band18, SHAPES.band18],
   },
 ];
 

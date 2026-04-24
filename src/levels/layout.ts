@@ -36,8 +36,8 @@ export type ParsedLayout = {
 
 // Mahjong-style stacking: each upper layer is slightly shifted diagonally.
 // Unit is tile-grid step (1 = one full tile step).
-export const LAYER_STAGGER_X = 0.28;
-export const LAYER_STAGGER_Y = -0.28;
+export const LAYER_STAGGER_X = 0.22;
+export const LAYER_STAGGER_Y = -0.22;
 
 export function parseLayoutLayers(levelId: string, layoutLayers: LevelLayoutLayer[]): ParsedLayout {
   if (layoutLayers.length === 0) {

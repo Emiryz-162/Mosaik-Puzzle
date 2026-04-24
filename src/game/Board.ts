@@ -15,8 +15,9 @@ import {
 } from '../levels/layout';
 
 const VERTICAL_GAP_EXTRA = 6;
-const ROTATION_FIT_SAMPLE_ANGLES = [0, Math.PI / 8, Math.PI / 4, (Math.PI * 3) / 8, Math.PI / 2] as const;
 const BOARD_EDGE_PADDING_MIN = 1;
+const TILE_SIZE_BOOST_COARSE = 14;
+const TILE_SIZE_BOOST_FINE = 8;
 
 export type BoardPlayfieldBounds = {
   x: number;
@@ -34,11 +35,6 @@ type LayoutFootprint = {
   height: number;
   centerX: number;
   centerY: number;
-};
-
-type LayoutFootprintSize = {
-  width: number;
-  height: number;
 };
 
 type AxisBounds = {
@@ -316,20 +312,25 @@ export class Board {
     const areaY = this.playfieldBounds?.y ?? 0;
     const areaWidth = this.playfieldBounds?.width ?? this.viewWidth;
     const areaHeight = this.playfieldBounds?.height ?? this.viewHeight;
+    const isCoarsePointer = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
     const edgePadding = Math.max(BOARD_EDGE_PADDING_MIN, Math.round(Math.min(areaWidth, areaHeight) * 0.006));
-    const horizontalPadding = Math.max(3, areaWidth * 0.02) + edgePadding;
-    const verticalPadding = Math.max(5, areaHeight * 0.03) + edgePadding;
+    const horizontalPadding = Math.max(2, areaWidth * 0.015) + edgePadding;
+    const verticalPadding = Math.max(4, areaHeight * 0.025) + edgePadding;
     const availableWidth = Math.max(120, areaWidth - horizontalPadding * 2);
     const availableHeight = Math.max(120, areaHeight - verticalPadding * 2);
     const minTileSize = 22;
     const maxTileSizeFromWidth = Math.floor(availableWidth / Math.max(1, this.maxLayerWidth));
     const maxTileSizeFromHeight = Math.floor(availableHeight / Math.max(1, this.maxLayerHeight));
-    let normalizedSize = Math.max(minTileSize, Math.min(maxTileSizeFromWidth, maxTileSizeFromHeight));
+    const sizeBoost = isCoarsePointer ? TILE_SIZE_BOOST_COARSE : TILE_SIZE_BOOST_FINE;
+    let normalizedSize = Math.max(
+      minTileSize,
+      Math.min(maxTileSizeFromWidth, maxTileSizeFromHeight) + sizeBoost,
+    );
     const widthGapCount = Math.max(0, this.maxLayerWidth - 1);
     const heightGapCount = Math.max(0, this.maxLayerHeight - 1);
     const totalLayers = this.layerBounds.length;
-    let gapX = TILE_GAP;
-    let gapY = TILE_GAP + VERTICAL_GAP_EXTRA;
+    let gapX = Math.max(1, Math.round(TILE_GAP * 0.35));
+    let gapY = Math.max(1, Math.round((TILE_GAP + VERTICAL_GAP_EXTRA) * 0.3));
     let perLayerOffsetX = 0;
     let perLayerOffsetY = 0;
     const borderWidth = 1;
@@ -340,15 +341,16 @@ export class Board {
     };
     refreshStackOffsets();
     const fitsLayout = (): boolean => {
-      const maxFootprint = this.computeWorstCaseFootprintSize(
+      const footprint = this.computeLayoutFootprint(
         template.faceWidth,
         template.faceHeight,
         template.faceWidth + gapX,
         template.faceHeight + gapY,
         perLayerOffsetX,
         perLayerOffsetY,
+        this.layoutRotationAngle,
       );
-      return maxFootprint.width <= availableWidth && maxFootprint.height <= availableHeight;
+      return footprint.width <= availableWidth && footprint.height <= availableHeight;
     };
 
     while (normalizedSize > minTileSize && !fitsLayout()) {
@@ -391,17 +393,19 @@ export class Board {
     this.tileStepX = template.faceWidth + gapX;
     this.tileStepY = template.faceHeight + gapY;
 
-    const currentFootprint = this.computeLayoutFootprint(
+    const neutralFootprint = this.computeLayoutFootprint(
       template.faceWidth,
       template.faceHeight,
       this.tileStepX,
       this.tileStepY,
       perLayerOffsetX,
       perLayerOffsetY,
-      this.layoutRotationAngle,
+      0,
     );
-    const boardCenterX = areaX + areaWidth / 2 - currentFootprint.centerX;
-    const boardCenterY = areaY + areaHeight / 2 - currentFootprint.centerY;
+    const localCenterOffsetX = neutralFootprint.centerX;
+    const localCenterOffsetY = neutralFootprint.centerY;
+    const boardCenterX = areaX + areaWidth / 2;
+    const boardCenterY = areaY + areaHeight / 2;
 
     for (let L = 0; L < this.layerBounds.length; L++) {
       const bounds = this.layerBounds[L];
@@ -411,8 +415,10 @@ export class Board {
       const layerOffsetY = depthFromBottom * perLayerOffsetY;
 
       for (const tile of layerTiles) {
-        const baseX = boardCenterX + (tile.gridX - bounds.centerX) * this.tileStepX + layerOffsetX;
-        const baseY = boardCenterY + (tile.gridY - bounds.centerY) * this.tileStepY + layerOffsetY;
+        const localX = (tile.gridX - bounds.centerX) * this.tileStepX + layerOffsetX - localCenterOffsetX;
+        const localY = (tile.gridY - bounds.centerY) * this.tileStepY + layerOffsetY - localCenterOffsetY;
+        const baseX = boardCenterX + localX;
+        const baseY = boardCenterY + localY;
         const [worldX, worldY] = this.rotatePointAround(
           baseX,
           baseY,
@@ -438,34 +444,6 @@ export class Board {
         }
       }
     }
-  }
-
-  private computeWorstCaseFootprintSize(
-    faceWidth: number,
-    faceHeight: number,
-    stepX: number,
-    stepY: number,
-    perLayerOffsetX: number,
-    perLayerOffsetY: number,
-  ): LayoutFootprintSize {
-    let maxWidth = 0;
-    let maxHeight = 0;
-
-    for (const angle of ROTATION_FIT_SAMPLE_ANGLES) {
-      const footprint = this.computeLayoutFootprint(
-        faceWidth,
-        faceHeight,
-        stepX,
-        stepY,
-        perLayerOffsetX,
-        perLayerOffsetY,
-        angle,
-      );
-      maxWidth = Math.max(maxWidth, footprint.width);
-      maxHeight = Math.max(maxHeight, footprint.height);
-    }
-
-    return { width: maxWidth, height: maxHeight };
   }
 
   private computeLayoutFootprint(
