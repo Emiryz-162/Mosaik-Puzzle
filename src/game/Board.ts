@@ -15,12 +15,37 @@ import {
 } from '../levels/layout';
 
 const VERTICAL_GAP_EXTRA = 6;
+const ROTATION_FIT_SAMPLE_ANGLES = [0, Math.PI / 8, Math.PI / 4, (Math.PI * 3) / 8, Math.PI / 2] as const;
+const BOARD_EDGE_PADDING_MIN = 2;
 
 export type BoardPlayfieldBounds = {
   x: number;
   y: number;
   width: number;
   height: number;
+};
+
+type LayoutFootprint = {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  width: number;
+  height: number;
+  centerX: number;
+  centerY: number;
+};
+
+type LayoutFootprintSize = {
+  width: number;
+  height: number;
+};
+
+type AxisBounds = {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
 };
 
 export class Board {
@@ -291,8 +316,9 @@ export class Board {
     const areaY = this.playfieldBounds?.y ?? 0;
     const areaWidth = this.playfieldBounds?.width ?? this.viewWidth;
     const areaHeight = this.playfieldBounds?.height ?? this.viewHeight;
-    const horizontalPadding = Math.max(10, areaWidth * 0.05);
-    const verticalPadding = Math.max(14, areaHeight * 0.07);
+    const edgePadding = Math.max(BOARD_EDGE_PADDING_MIN, Math.round(Math.min(areaWidth, areaHeight) * 0.01));
+    const horizontalPadding = Math.max(6, areaWidth * 0.035) + edgePadding;
+    const verticalPadding = Math.max(10, areaHeight * 0.05) + edgePadding;
     const availableWidth = Math.max(120, areaWidth - horizontalPadding * 2);
     const availableHeight = Math.max(120, areaHeight - verticalPadding * 2);
     const minTileSize = 22;
@@ -302,26 +328,27 @@ export class Board {
     const widthGapCount = Math.max(0, this.maxLayerWidth - 1);
     const heightGapCount = Math.max(0, this.maxLayerHeight - 1);
     const totalLayers = this.layerBounds.length;
-    const topDepthCount = Math.max(0, totalLayers - 1);
     let gapX = TILE_GAP;
     let gapY = TILE_GAP + VERTICAL_GAP_EXTRA;
     let perLayerOffsetX = 0;
     let perLayerOffsetY = 0;
-    let maxStackOffsetX = 0;
-    let maxStackOffsetY = 0;
     const borderWidth = 1;
     let template = Tile.getTemplateMetrics(normalizedSize, borderWidth);
     const refreshStackOffsets = (): void => {
       perLayerOffsetX = Math.round((template.faceWidth + gapX) * LAYER_STAGGER_X);
       perLayerOffsetY = Math.round((template.faceHeight + gapY) * LAYER_STAGGER_Y);
-      maxStackOffsetX = topDepthCount * Math.abs(perLayerOffsetX);
-      maxStackOffsetY = topDepthCount * Math.abs(perLayerOffsetY);
     };
     refreshStackOffsets();
     const fitsLayout = (): boolean => {
-      const totalWidth = template.faceWidth * this.maxLayerWidth + gapX * widthGapCount;
-      const totalHeight = template.faceHeight * this.maxLayerHeight + gapY * heightGapCount;
-      return totalWidth + maxStackOffsetX <= availableWidth && totalHeight + maxStackOffsetY <= availableHeight;
+      const maxFootprint = this.computeWorstCaseFootprintSize(
+        template.faceWidth,
+        template.faceHeight,
+        template.faceWidth + gapX,
+        template.faceHeight + gapY,
+        perLayerOffsetX,
+        perLayerOffsetY,
+      );
+      return maxFootprint.width <= availableWidth && maxFootprint.height <= availableHeight;
     };
 
     while (normalizedSize > minTileSize && !fitsLayout()) {
@@ -331,17 +358,29 @@ export class Board {
     }
 
     if (!fitsLayout()) {
+      while (!fitsLayout() && (gapX > 0 || gapY > 0)) {
+        if ((gapX >= gapY && gapX > 0) || gapY === 0) {
+          gapX--;
+        } else {
+          gapY--;
+        }
+        refreshStackOffsets();
+      }
+    }
+
+    while (normalizedSize > minTileSize && !fitsLayout()) {
+      normalizedSize--;
+      template = Tile.getTemplateMetrics(normalizedSize, borderWidth);
+      refreshStackOffsets();
+    }
+
+    if (!fitsLayout()) {
+      // Last-resort fallback for very constrained viewports.
       if (widthGapCount > 0) {
-        const maxGapX = Math.floor(
-          (availableWidth - maxStackOffsetX - template.faceWidth * this.maxLayerWidth) / widthGapCount,
-        );
-        gapX = Math.max(0, Math.min(gapX, maxGapX));
+        gapX = 0;
       }
       if (heightGapCount > 0) {
-        const maxGapY = Math.floor(
-          (availableHeight - maxStackOffsetY - template.faceHeight * this.maxLayerHeight) / heightGapCount,
-        );
-        gapY = Math.max(0, Math.min(gapY, maxGapY));
+        gapY = 0;
       }
       refreshStackOffsets();
     }
@@ -352,8 +391,17 @@ export class Board {
     this.tileStepX = template.faceWidth + gapX;
     this.tileStepY = template.faceHeight + gapY;
 
-    const boardCenterX = areaX + areaWidth / 2 - maxStackOffsetX / 2;
-    const boardCenterY = areaY + areaHeight / 2 + maxStackOffsetY / 2;
+    const currentFootprint = this.computeLayoutFootprint(
+      template.faceWidth,
+      template.faceHeight,
+      this.tileStepX,
+      this.tileStepY,
+      perLayerOffsetX,
+      perLayerOffsetY,
+      this.layoutRotationAngle,
+    );
+    const boardCenterX = areaX + areaWidth / 2 - currentFootprint.centerX;
+    const boardCenterY = areaY + areaHeight / 2 - currentFootprint.centerY;
 
     for (let L = 0; L < this.layerBounds.length; L++) {
       const bounds = this.layerBounds[L];
@@ -376,6 +424,190 @@ export class Board {
         onTileLaidOut?.(tile);
       }
     }
+
+    const clampDelta = this.computePlayfieldClampDelta(
+      areaX + edgePadding,
+      areaY + edgePadding,
+      Math.max(1, areaWidth - edgePadding * 2),
+      Math.max(1, areaHeight - edgePadding * 2),
+    );
+    if (clampDelta.x !== 0 || clampDelta.y !== 0) {
+      for (const layer of this.tiles) {
+        for (const tile of layer) {
+          tile.setLayout(tile.worldX + clampDelta.x, tile.worldY + clampDelta.y, this.tileSize, borderWidth);
+        }
+      }
+    }
+  }
+
+  private computeWorstCaseFootprintSize(
+    faceWidth: number,
+    faceHeight: number,
+    stepX: number,
+    stepY: number,
+    perLayerOffsetX: number,
+    perLayerOffsetY: number,
+  ): LayoutFootprintSize {
+    let maxWidth = 0;
+    let maxHeight = 0;
+
+    for (const angle of ROTATION_FIT_SAMPLE_ANGLES) {
+      const footprint = this.computeLayoutFootprint(
+        faceWidth,
+        faceHeight,
+        stepX,
+        stepY,
+        perLayerOffsetX,
+        perLayerOffsetY,
+        angle,
+      );
+      maxWidth = Math.max(maxWidth, footprint.width);
+      maxHeight = Math.max(maxHeight, footprint.height);
+    }
+
+    return { width: maxWidth, height: maxHeight };
+  }
+
+  private computeLayoutFootprint(
+    faceWidth: number,
+    faceHeight: number,
+    stepX: number,
+    stepY: number,
+    perLayerOffsetX: number,
+    perLayerOffsetY: number,
+    angle: number,
+  ): LayoutFootprint {
+    const halfWidth = faceWidth / 2;
+    const halfHeight = faceHeight / 2;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const totalLayers = this.layerBounds.length;
+
+    let minX = Number.POSITIVE_INFINITY;
+    let maxX = Number.NEGATIVE_INFINITY;
+    let minY = Number.POSITIVE_INFINITY;
+    let maxY = Number.NEGATIVE_INFINITY;
+
+    for (let layerIndex = 0; layerIndex < this.layerBounds.length; layerIndex++) {
+      const bounds = this.layerBounds[layerIndex];
+      const depthFromBottom = totalLayers - 1 - layerIndex;
+      const layerOffsetX = depthFromBottom * perLayerOffsetX;
+      const layerOffsetY = depthFromBottom * perLayerOffsetY;
+      const layerTiles = this.tiles[layerIndex] ?? [];
+
+      for (const tile of layerTiles) {
+        const localX = (tile.gridX - bounds.centerX) * stepX + layerOffsetX;
+        const localY = (tile.gridY - bounds.centerY) * stepY + layerOffsetY;
+        const rotatedX = localX * cos - localY * sin;
+        const rotatedY = localX * sin + localY * cos;
+        minX = Math.min(minX, rotatedX - halfWidth);
+        maxX = Math.max(maxX, rotatedX + halfWidth);
+        minY = Math.min(minY, rotatedY - halfHeight);
+        maxY = Math.max(maxY, rotatedY + halfHeight);
+      }
+    }
+
+    if (!Number.isFinite(minX) || !Number.isFinite(minY) || !Number.isFinite(maxX) || !Number.isFinite(maxY)) {
+      return {
+        minX: 0,
+        maxX: 0,
+        minY: 0,
+        maxY: 0,
+        width: 0,
+        height: 0,
+        centerX: 0,
+        centerY: 0,
+      };
+    }
+
+    return {
+      minX,
+      maxX,
+      minY,
+      maxY,
+      width: maxX - minX,
+      height: maxY - minY,
+      centerX: (minX + maxX) / 2,
+      centerY: (minY + maxY) / 2,
+    };
+  }
+
+  private computePlayfieldClampDelta(
+    areaX: number,
+    areaY: number,
+    areaWidth: number,
+    areaHeight: number,
+  ): { x: number; y: number } {
+    const worldBounds = this.getCurrentTileBounds();
+    if (!worldBounds) {
+      return { x: 0, y: 0 };
+    }
+
+    const minAllowedX = areaX;
+    const maxAllowedX = areaX + areaWidth;
+    const minAllowedY = areaY;
+    const maxAllowedY = areaY + areaHeight;
+
+    const contentWidth = worldBounds.maxX - worldBounds.minX;
+    const contentHeight = worldBounds.maxY - worldBounds.minY;
+    const allowedWidth = maxAllowedX - minAllowedX;
+    const allowedHeight = maxAllowedY - minAllowedY;
+
+    let shiftX = 0;
+    if (contentWidth <= allowedWidth) {
+      if (worldBounds.minX < minAllowedX) {
+        shiftX = minAllowedX - worldBounds.minX;
+      } else if (worldBounds.maxX > maxAllowedX) {
+        shiftX = maxAllowedX - worldBounds.maxX;
+      }
+    } else {
+      const contentCenterX = (worldBounds.minX + worldBounds.maxX) / 2;
+      const allowedCenterX = (minAllowedX + maxAllowedX) / 2;
+      shiftX = allowedCenterX - contentCenterX;
+    }
+
+    let shiftY = 0;
+    if (contentHeight <= allowedHeight) {
+      if (worldBounds.minY < minAllowedY) {
+        shiftY = minAllowedY - worldBounds.minY;
+      } else if (worldBounds.maxY > maxAllowedY) {
+        shiftY = maxAllowedY - worldBounds.maxY;
+      }
+    } else {
+      const contentCenterY = (worldBounds.minY + worldBounds.maxY) / 2;
+      const allowedCenterY = (minAllowedY + maxAllowedY) / 2;
+      shiftY = allowedCenterY - contentCenterY;
+    }
+
+    return {
+      x: Math.round(shiftX),
+      y: Math.round(shiftY),
+    };
+  }
+
+  private getCurrentTileBounds(): AxisBounds | undefined {
+    let minX = Number.POSITIVE_INFINITY;
+    let maxX = Number.NEGATIVE_INFINITY;
+    let minY = Number.POSITIVE_INFINITY;
+    let maxY = Number.NEGATIVE_INFINITY;
+
+    for (const layer of this.tiles) {
+      for (const tile of layer) {
+        if (tile.width <= 0 || tile.height <= 0) continue;
+        const halfWidth = tile.width / 2;
+        const halfHeight = tile.height / 2;
+        minX = Math.min(minX, tile.worldX - halfWidth);
+        maxX = Math.max(maxX, tile.worldX + halfWidth);
+        minY = Math.min(minY, tile.worldY - halfHeight);
+        maxY = Math.max(maxY, tile.worldY + halfHeight);
+      }
+    }
+
+    if (!Number.isFinite(minX) || !Number.isFinite(minY) || !Number.isFinite(maxX) || !Number.isFinite(maxY)) {
+      return undefined;
+    }
+
+    return { minX, maxX, minY, maxY };
   }
 
   private rotatePointAround(

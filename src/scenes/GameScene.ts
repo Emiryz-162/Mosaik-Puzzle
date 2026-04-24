@@ -131,6 +131,11 @@ const readCssVar = (name: string, fallback: string): string => {
   return value || fallback;
 };
 
+const cssPxToNumber = (value: string, fallback: number = 0): number => {
+  const parsed = Number.parseFloat(value);
+  return Number.isFinite(parsed) ? parsed : fallback;
+};
+
 const cssHexToNumber = (value: string, fallback: number): number => {
   const normalized = value.trim().replace('#', '');
   if (!/^[\da-fA-F]{6}$/.test(normalized)) return fallback;
@@ -1805,20 +1810,30 @@ export class GameScene extends Phaser.Scene {
     const isCoarsePointer = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
     const isPortrait = cssHeight >= cssWidth;
     const isCompactWidth = cssWidth < 430;
+    const safeAreaTopCssPx = cssPxToNumber(readCssVar('--safe-area-top', '0px'));
+    const safeAreaBottomCssPx = cssPxToNumber(readCssVar('--safe-area-bottom', '0px'));
+    const safeAreaTopInset = Math.ceil(safeAreaTopCssPx / zoom);
+    const safeAreaBottomInset = Math.ceil(safeAreaBottomCssPx / zoom);
     const platformTopSafePx = (isPhone || isCoarsePointer)
       ? (isPortrait ? 92 : 58)
       : 42;
     const platformBottomSafePx = (isPhone || isCoarsePointer)
       ? (isPortrait ? 28 : 18)
       : 10;
-    const platformTopSafeInset = Math.ceil(platformTopSafePx / zoom);
-    const platformBottomSafeInset = Math.ceil(platformBottomSafePx / zoom);
     const uiScale = Phaser.Math.Clamp(
       Math.min(cssWidth / 1320, cssHeight / 880),
       isPhone ? 0.88 : 0.82,
       1.14,
     );
     const ui = (px: number): number => Math.round((px * uiScale) / zoom);
+    const platformTopSafeInset = Math.max(
+      Math.ceil(platformTopSafePx / zoom),
+      safeAreaTopInset + ui(isPhone ? 8 : 6),
+    );
+    const platformBottomSafeInset = Math.max(
+      Math.ceil(platformBottomSafePx / zoom),
+      safeAreaBottomInset + ui(isPhone ? 10 : 8),
+    );
     const logicalWidth = cssWidth / uiScale;
     const logicalHeight = cssHeight / uiScale;
     const isNarrow = logicalWidth < 760;
@@ -1932,6 +1947,10 @@ export class GameScene extends Phaser.Scene {
     let undoX = 0;
     let undoY = 0;
     let bottomHudTop = 0;
+    const boardHudBottomGap = Math.max(
+      ui(isPhone ? 24 : 18),
+      Math.round(bottomIconDiameter * (isPhone ? 0.24 : 0.19)),
+    );
 
     if (useVerticalBottomActions) {
       const stackGap = Math.max(ui(8), Math.round(bottomIconDiameter * 0.18));
@@ -1954,7 +1973,7 @@ export class GameScene extends Phaser.Scene {
       hintY = upperY;
       undoX = actionX;
       undoY = lowerY;
-      bottomHudTop = Math.round(upperY - bottomIconDiameter / 2 - ui(14));
+      bottomHudTop = Math.round(upperY - bottomIconDiameter / 2 - boardHudBottomGap);
     } else {
       const bottomY = Phaser.Math.Clamp(
         Math.round(height - bottomInset - bottomIconDiameter / 2),
@@ -1975,7 +1994,7 @@ export class GameScene extends Phaser.Scene {
         bottomMaxCenterX,
       );
       undoY = bottomY;
-      bottomHudTop = Math.round(bottomY - bottomIconDiameter / 2 - ui(14));
+      bottomHudTop = Math.round(bottomY - bottomIconDiameter / 2 - boardHudBottomGap);
     }
 
     this.layoutHudIconButton(this.backButton, backX, topY, topIconDiameter);
@@ -1989,15 +2008,24 @@ export class GameScene extends Phaser.Scene {
         topY + topIconDiameter / 2,
         statsY + statsHeight / 2,
         this.rotationCompass.y + Math.max(ui(12), Math.round(topIconDiameter * 0.34)),
-      ) + Math.max(ui(8), Math.round(topIconDiameter * 0.12)),
+      ) + Math.max(ui(isPhone ? 14 : 10), Math.round(topIconDiameter * 0.16)),
     );
     const playfieldSideInset = Math.max(pad, ui(8));
-    const playfieldTop = Phaser.Math.Clamp(topHudBottom, ui(8), height - ui(140));
-    const playfieldBottom = Phaser.Math.Clamp(
+    const playfieldTopRaw = Phaser.Math.Clamp(topHudBottom, ui(8), height - ui(140));
+    const playfieldBottomRaw = Phaser.Math.Clamp(
       bottomHudTop,
-      playfieldTop + ui(120),
-      height - platformBottomSafeInset - ui(4),
+      playfieldTopRaw + ui(120),
+      height - platformBottomSafeInset - ui(isPhone ? 10 : 6),
     );
+    // Keep tile sizing stable by preserving playfield height and only lifting its Y position.
+    const playfieldLift = Math.max(
+      ui(isPhone ? 36 : 18),
+      Math.round(bottomIconDiameter * (isPhone ? 0.34 : 0.2)),
+    );
+    const maxLift = Math.max(0, playfieldTopRaw - ui(8));
+    const appliedLift = Math.min(playfieldLift, maxLift);
+    const playfieldTop = playfieldTopRaw - appliedLift;
+    const playfieldBottom = playfieldBottomRaw - appliedLift;
     const playfieldBounds: BoardPlayfieldBounds = {
       x: playfieldSideInset,
       y: playfieldTop,
