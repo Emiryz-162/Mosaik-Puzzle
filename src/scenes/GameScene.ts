@@ -1033,9 +1033,26 @@ export class GameScene extends Phaser.Scene {
     }
 
     this.hideStalemateOverlay();
+    this.playUndoIconSpin();
     this.playSfx(SFX_ASSETS.undoRewind);
     this.triggerHaptic('light');
     this.selectionManager.undoLastMove();
+  }
+
+  private playUndoIconSpin(): void {
+    const icon = this.undoButton.icon;
+    this.tweens.killTweensOf(icon);
+    icon.setAngle(0);
+    this.tweens.add({
+      targets: icon,
+      angle: -360,
+      duration: 260,
+      ease: 'Cubic.easeOut',
+      onComplete: () => {
+        if (!icon.active) return;
+        icon.setAngle(0);
+      },
+    });
   }
 
   private handleUndoApplied(): void {
