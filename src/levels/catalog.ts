@@ -19,15 +19,47 @@ type LevelBlueprint = {
 const shape = (...rows: string[]): string[] => rows;
 
 const SHAPES = {
-  full6: shape(
-    '######',
-    '######',
-    '######',
-    '######',
-    '######',
-    '######',
+  mini8: shape(
+    '......',
+    '..##..',
+    '..##..',
+    '..##..',
+    '..##..',
+    '......',
   ),
-  ring6: shape(
+  seed10: shape(
+    '......',
+    '..##..',
+    '.####.',
+    '..##..',
+    '..##..',
+    '......',
+  ),
+  cross12: shape(
+    '......',
+    '..##..',
+    '.####.',
+    '.####.',
+    '..##..',
+    '......',
+  ),
+  bulb14: shape(
+    '......',
+    '..##..',
+    '.####.',
+    '.####.',
+    '.####.',
+    '......',
+  ),
+  core16: shape(
+    '......',
+    '.####.',
+    '.####.',
+    '.####.',
+    '.####.',
+    '......',
+  ),
+  ring20: shape(
     '######',
     '#....#',
     '#....#',
@@ -35,15 +67,7 @@ const SHAPES = {
     '#....#',
     '######',
   ),
-  diamond6: shape(
-    '..##..',
-    '.####.',
-    '######',
-    '######',
-    '.####.',
-    '..##..',
-  ),
-  cross6: shape(
+  cross20: shape(
     '..##..',
     '..##..',
     '######',
@@ -51,31 +75,7 @@ const SHAPES = {
     '..##..',
     '..##..',
   ),
-  star6: shape(
-    '#.##.#',
-    '.####.',
-    '######',
-    '######',
-    '.####.',
-    '#.##.#',
-  ),
-  bow6: shape(
-    '##..##',
-    '######',
-    '.####.',
-    '.####.',
-    '######',
-    '##..##',
-  ),
-  columns6: shape(
-    '##..##',
-    '##..##',
-    '######',
-    '######',
-    '##..##',
-    '##..##',
-  ),
-  corners6: shape(
+  corners20: shape(
     '##..##',
     '#.##.#',
     '..##..',
@@ -83,15 +83,23 @@ const SHAPES = {
     '#.##.#',
     '##..##',
   ),
-  window6: shape(
+  diamond24: shape(
+    '..##..',
+    '.####.',
     '######',
-    '#.##.#',
-    '#....#',
+    '######',
+    '.####.',
+    '..##..',
+  ),
+  window24: shape(
+    '######',
     '#....#',
     '#.##.#',
+    '#.##.#',
+    '#....#',
     '######',
   ),
-  hourglass6: shape(
+  hourglass24: shape(
     '######',
     '.####.',
     '..##..',
@@ -99,15 +107,31 @@ const SHAPES = {
     '.####.',
     '######',
   ),
-  orbit6: shape(
-    '.####.',
-    '##..##',
+  star28: shape(
     '#.##.#',
-    '#.##.#',
-    '##..##',
     '.####.',
+    '######',
+    '######',
+    '.####.',
+    '#.##.#',
   ),
-  gate6: shape(
+  bow28: shape(
+    '##..##',
+    '######',
+    '.####.',
+    '.####.',
+    '######',
+    '##..##',
+  ),
+  ladder28: shape(
+    '##..##',
+    '######',
+    '##..##',
+    '##..##',
+    '######',
+    '##..##',
+  ),
+  gate30: shape(
     '######',
     '###.##',
     '##..##',
@@ -115,66 +139,58 @@ const SHAPES = {
     '##.###',
     '######',
   ),
-  ladder6: shape(
-    '##..##',
-    '######',
-    '##..##',
-    '##..##',
-    '######',
-    '##..##',
-  ),
 } as const;
 
 const EASY_BLUEPRINTS: LevelBlueprint[] = [
   {
     name: 'Garden Steps',
     rotationStepDegrees: 180,
-    layoutLayers: [SHAPES.diamond6, SHAPES.orbit6, SHAPES.full6],
+    layoutLayers: [SHAPES.mini8, SHAPES.seed10, SHAPES.cross12],
   },
   {
     name: 'Bamboo Court',
     rotationStepDegrees: 180,
-    layoutLayers: [SHAPES.corners6, SHAPES.star6, SHAPES.ladder6],
+    layoutLayers: [SHAPES.mini8, SHAPES.cross12, SHAPES.bulb14],
   },
   {
     name: 'Koi Terrace',
     rotationStepDegrees: 180,
-    layoutLayers: [SHAPES.cross6, SHAPES.bow6, SHAPES.full6],
+    layoutLayers: [SHAPES.seed10, SHAPES.cross12, SHAPES.core16],
   },
   {
     name: 'Petal Path',
     rotationStepDegrees: 180,
-    layoutLayers: [SHAPES.ring6, SHAPES.orbit6, SHAPES.gate6],
+    layoutLayers: [SHAPES.mini8, SHAPES.bulb14, SHAPES.ring20],
   },
   {
     name: 'Morning Tiles',
     rotationStepDegrees: 90,
-    layoutLayers: [SHAPES.diamond6, SHAPES.hourglass6, SHAPES.ladder6],
+    layoutLayers: [SHAPES.seed10, SHAPES.core16, SHAPES.ring20],
   },
   {
     name: 'Quiet Pond',
     rotationStepDegrees: 180,
-    layoutLayers: [SHAPES.corners6, SHAPES.window6, SHAPES.full6],
+    layoutLayers: [SHAPES.bulb14, SHAPES.core16, SHAPES.ring20],
   },
   {
     name: 'Sunset Veranda',
     rotationStepDegrees: 90,
-    layoutLayers: [SHAPES.star6, SHAPES.bow6, SHAPES.gate6],
+    layoutLayers: [SHAPES.seed10, SHAPES.ring20, SHAPES.diamond24],
   },
   {
     name: 'Drift Garden',
     rotationStepDegrees: 180,
-    layoutLayers: [SHAPES.cross6, SHAPES.orbit6, SHAPES.ladder6],
+    layoutLayers: [SHAPES.bulb14, SHAPES.ring20, SHAPES.diamond24],
   },
   {
     name: 'Maple Walk',
     rotationStepDegrees: 90,
-    layoutLayers: [SHAPES.ring6, SHAPES.hourglass6, SHAPES.full6],
+    layoutLayers: [SHAPES.bulb14, SHAPES.ring20, SHAPES.star28],
   },
   {
     name: 'Lotus Echo',
     rotationStepDegrees: 180,
-    layoutLayers: [SHAPES.diamond6, SHAPES.window6, SHAPES.gate6],
+    layoutLayers: [SHAPES.core16, SHAPES.ring20, SHAPES.gate30],
   },
 ];
 
@@ -182,52 +198,52 @@ const MEDIUM_BLUEPRINTS: LevelBlueprint[] = [
   {
     name: 'Lantern Grid',
     rotationStepDegrees: 180,
-    layoutLayers: [SHAPES.corners6, SHAPES.diamond6, SHAPES.bow6, SHAPES.full6],
+    layoutLayers: [SHAPES.cross12, SHAPES.bulb14, SHAPES.core16, SHAPES.star28],
   },
   {
     name: 'Autumn Arcade',
     rotationStepDegrees: 180,
-    layoutLayers: [SHAPES.cross6, SHAPES.star6, SHAPES.ladder6, SHAPES.full6],
+    layoutLayers: [SHAPES.bulb14, SHAPES.core16, SHAPES.ring20, SHAPES.diamond24],
   },
   {
     name: 'Ripple Cross',
     rotationStepDegrees: 180,
-    layoutLayers: [SHAPES.ring6, SHAPES.window6, SHAPES.orbit6, SHAPES.gate6],
+    layoutLayers: [SHAPES.seed10, SHAPES.ring20, SHAPES.diamond24, SHAPES.window24],
   },
   {
     name: 'Hidden Brook',
     rotationStepDegrees: 90,
-    layoutLayers: [SHAPES.diamond6, SHAPES.hourglass6, SHAPES.bow6, SHAPES.full6],
+    layoutLayers: [SHAPES.bulb14, SHAPES.ring20, SHAPES.diamond24, SHAPES.window24],
   },
   {
     name: 'Cinder Weave',
     rotationStepDegrees: 90,
-    layoutLayers: [SHAPES.star6, SHAPES.orbit6, SHAPES.window6, SHAPES.gate6],
+    layoutLayers: [SHAPES.bulb14, SHAPES.ring20, SHAPES.hourglass24, SHAPES.star28],
   },
   {
     name: 'Moon Corridor',
     rotationStepDegrees: 180,
-    layoutLayers: [SHAPES.cross6, SHAPES.diamond6, SHAPES.ladder6, SHAPES.full6],
+    layoutLayers: [SHAPES.core16, SHAPES.ring20, SHAPES.diamond24, SHAPES.gate30],
   },
   {
     name: 'Jade Mosaic',
     rotationStepDegrees: 90,
-    layoutLayers: [SHAPES.corners6, SHAPES.hourglass6, SHAPES.bow6, SHAPES.gate6],
+    layoutLayers: [SHAPES.ring20, SHAPES.corners20, SHAPES.diamond24, SHAPES.gate30],
   },
   {
     name: 'Cedar Turn',
     rotationStepDegrees: 90,
-    layoutLayers: [SHAPES.ring6, SHAPES.star6, SHAPES.orbit6, SHAPES.full6],
+    layoutLayers: [SHAPES.ring20, SHAPES.diamond24, SHAPES.window24, SHAPES.gate30],
   },
   {
     name: 'Horizon Knot',
     rotationStepDegrees: 180,
-    layoutLayers: [SHAPES.diamond6, SHAPES.window6, SHAPES.ladder6, SHAPES.gate6],
+    layoutLayers: [SHAPES.ring20, SHAPES.window24, SHAPES.star28, SHAPES.gate30],
   },
   {
     name: 'River Lattice',
     rotationStepDegrees: 90,
-    layoutLayers: [SHAPES.star6, SHAPES.hourglass6, SHAPES.bow6, SHAPES.full6],
+    layoutLayers: [SHAPES.diamond24, SHAPES.window24, SHAPES.star28, SHAPES.gate30],
   },
 ];
 
@@ -235,52 +251,52 @@ const HARD_BLUEPRINTS: LevelBlueprint[] = [
   {
     name: 'Temple Spiral',
     rotationStepDegrees: 180,
-    layoutLayers: [SHAPES.corners6, SHAPES.cross6, SHAPES.diamond6, SHAPES.ladder6, SHAPES.full6],
+    layoutLayers: [SHAPES.bulb14, SHAPES.ring20, SHAPES.corners20, SHAPES.star28, SHAPES.bow28],
   },
   {
     name: 'Crimson Vault',
     rotationStepDegrees: 90,
-    layoutLayers: [SHAPES.ring6, SHAPES.star6, SHAPES.window6, SHAPES.bow6, SHAPES.gate6],
+    layoutLayers: [SHAPES.bulb14, SHAPES.ring20, SHAPES.diamond24, SHAPES.star28, SHAPES.bow28],
   },
   {
     name: 'Obsidian Path',
     rotationStepDegrees: 90,
-    layoutLayers: [SHAPES.cross6, SHAPES.diamond6, SHAPES.orbit6, SHAPES.ladder6, SHAPES.full6],
+    layoutLayers: [SHAPES.core16, SHAPES.ring20, SHAPES.diamond24, SHAPES.star28, SHAPES.gate30],
   },
   {
     name: 'Echo Chamber',
     rotationStepDegrees: 90,
-    layoutLayers: [SHAPES.diamond6, SHAPES.hourglass6, SHAPES.star6, SHAPES.bow6, SHAPES.gate6],
+    layoutLayers: [SHAPES.core16, SHAPES.ring20, SHAPES.star28, SHAPES.bow28, SHAPES.gate30],
   },
   {
     name: 'Shifting Shrine',
     rotationStepDegrees: 180,
-    layoutLayers: [SHAPES.corners6, SHAPES.orbit6, SHAPES.window6, SHAPES.ladder6, SHAPES.full6],
+    layoutLayers: [SHAPES.bulb14, SHAPES.diamond24, SHAPES.star28, SHAPES.bow28, SHAPES.gate30],
   },
   {
     name: 'Night Atrium',
     rotationStepDegrees: 90,
-    layoutLayers: [SHAPES.ring6, SHAPES.cross6, SHAPES.diamond6, SHAPES.bow6, SHAPES.gate6],
+    layoutLayers: [SHAPES.core16, SHAPES.diamond24, SHAPES.star28, SHAPES.bow28, SHAPES.gate30],
   },
   {
     name: 'Frost Signal',
     rotationStepDegrees: 90,
-    layoutLayers: [SHAPES.star6, SHAPES.hourglass6, SHAPES.orbit6, SHAPES.ladder6, SHAPES.full6],
+    layoutLayers: [SHAPES.core16, SHAPES.diamond24, SHAPES.star28, SHAPES.gate30, SHAPES.gate30],
   },
   {
     name: 'Ember Relay',
     rotationStepDegrees: 180,
-    layoutLayers: [SHAPES.cross6, SHAPES.window6, SHAPES.star6, SHAPES.bow6, SHAPES.gate6],
+    layoutLayers: [SHAPES.ring20, SHAPES.diamond24, SHAPES.star28, SHAPES.bow28, SHAPES.gate30],
   },
   {
     name: 'Silent Axis',
     rotationStepDegrees: 90,
-    layoutLayers: [SHAPES.diamond6, SHAPES.orbit6, SHAPES.hourglass6, SHAPES.ladder6, SHAPES.full6],
+    layoutLayers: [SHAPES.ring20, SHAPES.window24, SHAPES.star28, SHAPES.gate30, SHAPES.gate30],
   },
   {
     name: 'Final Prism',
     rotationStepDegrees: 90,
-    layoutLayers: [SHAPES.ring6, SHAPES.corners6, SHAPES.star6, SHAPES.bow6, SHAPES.gate6],
+    layoutLayers: [SHAPES.diamond24, SHAPES.window24, SHAPES.star28, SHAPES.gate30, SHAPES.gate30],
   },
 ];
 
