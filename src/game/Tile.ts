@@ -335,6 +335,7 @@ export class Tile implements ITileData {
       visual.setVisible(true);
     }
     this.hitArea.setVisible(true);
+    this.hitArea.setAlpha(1);
 
     this.layerShadow.setAlpha(ACCESSIBLE_ALPHA);
     this.tileShell.setAlpha(ACCESSIBLE_ALPHA);
@@ -350,6 +351,9 @@ export class Tile implements ITileData {
     this.coveredOverlayVisible = false;
     this.whiteBarrierVisible = false;
 
+    // Match-collision removal temporarily boosts depths to the front;
+    // restore canonical layer-based depths when tile is brought back by undo.
+    this.updateRenderDepths();
     this.updateVisualState();
 
     if (!this.isAccessible) {

@@ -1124,13 +1124,14 @@ export class GameScene extends Phaser.Scene {
       strokeThickness: 4,
     }).setOrigin(0.5).setDepth(300);
 
-    this.levelText = this.add.text(0, 0, '', {
+    this.levelText = this.add.text(0, 0, 'MOVES', {
       fontFamily: this.theme.fonts.ui,
       fontSize: '18px',
+      fontStyle: 'bold',
       color: this.theme.text.muted,
       stroke: '#130d0c',
       strokeThickness: 2,
-    }).setOrigin(0.5, 0).setDepth(300).setVisible(false);
+    }).setOrigin(0.5).setDepth(300);
 
     const compassOuter = this.add.circle(0, 0, 15, this.theme.colors.ink700, 0.92)
       .setStrokeStyle(2, this.theme.colors.gold, 0.84);
@@ -1773,7 +1774,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private updateLevelText(): void {
-    this.levelText.setText('');
+    this.levelText.setText('MOVES');
   }
 
   private layoutHudIconButton(button: HudIconButtonUI, x: number, y: number, diameter: number): void {
@@ -1852,7 +1853,14 @@ export class GameScene extends Phaser.Scene {
     const moveDisplayFont = Math.round(moveFont * 1.12);
     this.moveText.setFontSize(`${moveDisplayFont}px`);
     this.moveText.setStroke('#130d0c', Math.max(2, Math.round(moveDisplayFont * 0.12)));
-    this.levelText.setVisible(false);
+    const moveLabelFont = Phaser.Math.Clamp(
+      Math.round(moveFont * 0.66),
+      ui(isPhone ? 14 : 15),
+      ui(isPhone ? 26 : 28),
+    );
+    this.levelText.setVisible(true);
+    this.levelText.setFontSize(`${moveLabelFont}px`);
+    this.levelText.setStroke('#130d0c', Math.max(1, Math.round(moveLabelFont * 0.14)));
 
     const threeDigitWidth = Math.round(moveFont * 2.2);
     const statsWidth = Phaser.Math.Clamp(
@@ -1922,7 +1930,10 @@ export class GameScene extends Phaser.Scene {
     this.hudStatsBorder.setPosition(statsX, statsY);
     this.hudStatsBorder.setSize(statsWidth - ui(4), statsHeight - ui(4));
     this.hudStatsBorder.setDisplaySize(statsWidth - ui(4), statsHeight - ui(4));
-    this.moveText.setPosition(statsX, statsY);
+    const labelYOffset = Math.round(statsHeight * 0.23);
+    const valueYOffset = Math.round(statsHeight * 0.14);
+    this.levelText.setPosition(statsX, statsY - labelYOffset);
+    this.moveText.setPosition(statsX, statsY + valueYOffset);
     const compassGap = Math.max(ui(10), Math.round(topIconDiameter * 0.22));
     const compassX = Phaser.Math.Clamp(
       Math.round(statsX - statsWidth / 2 - compassGap),
