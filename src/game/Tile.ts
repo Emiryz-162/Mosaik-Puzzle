@@ -994,7 +994,7 @@ export class Tile implements ITileData {
     }
 
     if (this.isAccessible) {
-      this.setIconVisible(false, false);
+      this.setIconVisible(this.isSelected, false);
       this.setCoveredOverlayVisible(false, true);
       this.setWhiteBarrierVisible(false, false);
       return;
