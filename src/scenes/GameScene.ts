@@ -2019,8 +2019,8 @@ export class GameScene extends Phaser.Scene {
     );
     // Keep tile sizing stable by preserving playfield height and only lifting its Y position.
     const playfieldLift = Math.max(
-      ui(isPhone ? 36 : 18),
-      Math.round(bottomIconDiameter * (isPhone ? 0.34 : 0.2)),
+      ui(isPhone ? 16 : 10),
+      Math.round(bottomIconDiameter * (isPhone ? 0.16 : 0.12)),
     );
     const maxLift = Math.max(0, playfieldTopRaw - ui(8));
     const appliedLift = Math.min(playfieldLift, maxLift);

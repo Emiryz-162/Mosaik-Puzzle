@@ -16,7 +16,7 @@ import {
 
 const VERTICAL_GAP_EXTRA = 6;
 const ROTATION_FIT_SAMPLE_ANGLES = [0, Math.PI / 8, Math.PI / 4, (Math.PI * 3) / 8, Math.PI / 2] as const;
-const BOARD_EDGE_PADDING_MIN = 2;
+const BOARD_EDGE_PADDING_MIN = 1;
 
 export type BoardPlayfieldBounds = {
   x: number;
@@ -316,9 +316,9 @@ export class Board {
     const areaY = this.playfieldBounds?.y ?? 0;
     const areaWidth = this.playfieldBounds?.width ?? this.viewWidth;
     const areaHeight = this.playfieldBounds?.height ?? this.viewHeight;
-    const edgePadding = Math.max(BOARD_EDGE_PADDING_MIN, Math.round(Math.min(areaWidth, areaHeight) * 0.01));
-    const horizontalPadding = Math.max(6, areaWidth * 0.035) + edgePadding;
-    const verticalPadding = Math.max(10, areaHeight * 0.05) + edgePadding;
+    const edgePadding = Math.max(BOARD_EDGE_PADDING_MIN, Math.round(Math.min(areaWidth, areaHeight) * 0.006));
+    const horizontalPadding = Math.max(3, areaWidth * 0.02) + edgePadding;
+    const verticalPadding = Math.max(5, areaHeight * 0.03) + edgePadding;
     const availableWidth = Math.max(120, areaWidth - horizontalPadding * 2);
     const availableHeight = Math.max(120, areaHeight - verticalPadding * 2);
     const minTileSize = 22;
