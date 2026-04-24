@@ -14,7 +14,7 @@ import {
   type LayerBounds,
 } from '../levels/layout';
 
-const VERTICAL_GAP_EXTRA = 6;
+const VERTICAL_GAP_EXTRA = 30;
 const BOARD_EDGE_PADDING_MIN = 1;
 const TILE_SIZE_BOOST_COARSE = 14;
 const TILE_SIZE_BOOST_FINE = 8;

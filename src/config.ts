@@ -2,7 +2,7 @@ export const CANVAS_WIDTH = 800;
 export const CANVAS_HEIGHT = 600;
 
 export const TILE_SIZE = 76;
-export const TILE_GAP = 9;
+export const TILE_GAP = 25;
 export const TILE_STEP = TILE_SIZE + TILE_GAP;
 export const TILE_FACE_WIDTH_RATIO = 0.76;
 export const TILE_FACE_HEIGHT_RATIO = 1.02;
