@@ -450,28 +450,27 @@ export class Tile implements ITileData {
     });
   }
 
-  playHintPulse(duration: number): void {
+  playHintPulse(duration: number, direction: 1 | -1 = 1): void {
     if (this.isRemoved || this.isRemoving || !this.faceBase.active) return;
 
     this.hintPulseTween?.remove();
     this.hintPulseTween = undefined;
-    this.border.setStrokeStyle(SELECTED_BORDER_WIDTH, COLOR_MATCH_CONFIRM_BORDER, 1);
-    this.border.setAlpha(0);
+    const icon = this.sprite;
+    const signedDirection = direction >= 0 ? 1 : -1;
+    const swingAngle = 15 * signedDirection;
+    const pulseDuration = Phaser.Math.Clamp(Math.round(duration * 0.09), 48, 84);
+    icon.setAngle(swingAngle);
 
-    const pulseDuration = Math.max(90, Math.round(duration * 0.24));
     this.hintPulseTween = this.scene.tweens.add({
-      targets: this.border,
-      alpha: 1,
+      targets: icon,
+      angle: -swingAngle,
       yoyo: true,
-      repeat: 1,
+      repeat: 2,
       duration: pulseDuration,
       ease: 'Sine.easeInOut',
       onComplete: () => {
         this.hintPulseTween = undefined;
-        this.border.setAlpha(0);
-        if (!this.isRemoved && this.faceBase.active) {
-          this.border.setStrokeStyle(SELECTED_BORDER_WIDTH, COLOR_SELECTED_BORDER, 1);
-        }
+        if (!this.isRemoved && this.faceBase.active) icon.setAngle(0);
       },
     });
   }

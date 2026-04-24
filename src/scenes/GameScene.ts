@@ -747,8 +747,8 @@ export class GameScene extends Phaser.Scene {
     this.playSfx(SFX_ASSETS.hintReveal);
     const pulseDuration = Math.max(320, Math.round(HINT_REVEAL_DURATION * 0.72));
     const [first, second] = rescuedPair;
-    first.playHintPulse(pulseDuration);
-    second.playHintPulse(pulseDuration);
+    first.playHintPulse(pulseDuration, 1);
+    second.playHintPulse(pulseDuration, -1);
     return true;
   }
 
@@ -1012,8 +1012,8 @@ export class GameScene extends Phaser.Scene {
     this.triggerHaptic('medium');
 
     const [first, second] = hintPair;
-    first.playHintPulse(HINT_REVEAL_DURATION);
-    second.playHintPulse(HINT_REVEAL_DURATION);
+    first.playHintPulse(HINT_REVEAL_DURATION, 1);
+    second.playHintPulse(HINT_REVEAL_DURATION, -1);
     this.board.revealTemporarily(hintPair, () => {
       first.setSelected(false);
       second.setSelected(false);
@@ -1889,9 +1889,7 @@ export class GameScene extends Phaser.Scene {
     const safeAreaBottomCssPx = cssPxToNumber(readCssVar('--safe-area-bottom', '0px'));
     const safeAreaTopInset = Math.ceil(safeAreaTopCssPx / zoom);
     const safeAreaBottomInset = Math.ceil(safeAreaBottomCssPx / zoom);
-    const platformTopSafePx = (isPhone || isCoarsePointer)
-      ? (isPortrait ? 92 : 58)
-      : 42;
+    const platformTopSafePx = (isPhone || isCoarsePointer) ? 120 : 45;
     const platformBottomSafePx = (isPhone || isCoarsePointer)
       ? (isPortrait ? 28 : 18)
       : 10;
@@ -2158,9 +2156,26 @@ export class GameScene extends Phaser.Scene {
       ui(isNarrow ? 300 : 320),
       ui(640),
     );
+    const rowCount = Math.max(1, this.settingsRows.length);
+    const rowHeight = Phaser.Math.Clamp(
+      ui(isNarrow ? 56 : 54),
+      ui(isNarrow ? 42 : 40),
+      ui(86),
+    );
+    const rowSpacing = Phaser.Math.Clamp(
+      ui(isNarrow ? 14 : 12),
+      ui(8),
+      ui(24),
+    );
+    const rowsBlockHeight = rowCount * rowHeight + Math.max(0, rowCount - 1) * rowSpacing;
+    const panelChromeHeight = Phaser.Math.Clamp(
+      ui(isNarrow ? 112 : 118),
+      ui(96),
+      ui(176),
+    );
     const panelHeight = Phaser.Math.Clamp(
-      Math.round(height * (isShortViewport ? 0.88 : 0.68)),
-      ui(isShortViewport ? 300 : 340),
+      rowsBlockHeight + panelChromeHeight,
+      ui(isShortViewport ? 270 : 290),
       ui(560),
     );
     const settingsPanelTopSafeInset = platformTopSafeInset + ui(10);
@@ -2215,24 +2230,25 @@ export class GameScene extends Phaser.Scene {
       ui(isNarrow ? 14 : 22),
       ui(36),
     );
-    const rowAreaTop = titleY + Phaser.Math.Clamp(
-      Math.round(panelHeight * 0.16),
-      ui(isNarrow ? 46 : 52),
-      ui(88),
+    const topContentInset = Phaser.Math.Clamp(
+      Math.round(panelHeight * 0.22),
+      Math.round(closeDiameter + closeInsetY + ui(12)),
+      ui(128),
     );
-    const rowAreaBottom = panelHeight / 2 - Phaser.Math.Clamp(
-      Math.round(panelHeight * 0.12),
-      ui(isNarrow ? 32 : 36),
-      ui(72),
+    const bottomContentInset = Phaser.Math.Clamp(
+      Math.round(panelHeight * 0.065),
+      ui(isNarrow ? 10 : 12),
+      ui(28),
     );
-    const rowCount = this.settingsRows.length;
-    const rowGap = rowCount > 1 ? (rowAreaBottom - rowAreaTop) / (rowCount - 1) : 0;
+    const rowAreaTop = -panelHeight / 2 + topContentInset + rowHeight / 2;
+    const rowAreaBottom = panelHeight / 2 - bottomContentInset - rowHeight / 2;
+    const desiredRowStride = rowHeight + rowSpacing;
+    const minRowStride = rowHeight + ui(4);
+    const maxRowStride = rowCount > 1 ? (rowAreaBottom - rowAreaTop) / (rowCount - 1) : 0;
+    const rowStride = rowCount > 1
+      ? Phaser.Math.Clamp(desiredRowStride, minRowStride, Math.max(minRowStride, maxRowStride))
+      : 0;
     const rowWidth = panelWidth - sidePadding * 2;
-    const rowHeight = Phaser.Math.Clamp(
-      Math.round(panelHeight * 0.135),
-      ui(isNarrow ? 52 : 50),
-      ui(90),
-    );
     const innerPadding = Phaser.Math.Clamp(
       Math.round(rowWidth * 0.08),
       ui(isNarrow ? 14 : 16),
@@ -2264,7 +2280,7 @@ export class GameScene extends Phaser.Scene {
 
     for (let i = 0; i < this.settingsRows.length; i++) {
       const row = this.settingsRows[i];
-      const y = rowAreaTop + i * rowGap;
+      const y = rowAreaTop + i * rowStride;
       row.rowBg.setPosition(0, y);
       row.rowBg.setSize(rowWidth, rowHeight);
       row.rowBg.setDisplaySize(rowWidth, rowHeight);

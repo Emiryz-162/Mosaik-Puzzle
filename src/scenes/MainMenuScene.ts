@@ -1769,9 +1769,26 @@ export class MainMenuScene extends Phaser.Scene {
       ui(isPhone ? 280 : 320),
       ui(700),
     );
+    const rowCount = Math.max(1, this.settingsRows.length);
+    const rowHeight = Phaser.Math.Clamp(
+      ui(isPhone ? 52 : 50),
+      ui(38),
+      ui(82),
+    );
+    const rowSpacing = Phaser.Math.Clamp(
+      ui(isPhone ? 12 : 10),
+      ui(6),
+      ui(22),
+    );
+    const rowsBlockHeight = rowCount * rowHeight + Math.max(0, rowCount - 1) * rowSpacing;
+    const panelChromeHeight = Phaser.Math.Clamp(
+      ui(isPhone ? 108 : 114),
+      ui(92),
+      ui(172),
+    );
     const panelHeight = Phaser.Math.Clamp(
-      Math.round(height * (isShortViewport ? 0.9 : 0.74)),
-      ui(isShortViewport ? 300 : 340),
+      rowsBlockHeight + panelChromeHeight,
+      ui(isShortViewport ? 250 : 270),
       ui(620),
     );
     this.settingsPanel.setPosition(width / 2, height / 2);
@@ -1820,26 +1837,25 @@ export class MainMenuScene extends Phaser.Scene {
     );
     this.settingsCloseButtonIcon.setDisplaySize(iconSize, iconSize);
 
-    const rowAreaTop = titleY + Phaser.Math.Clamp(
-      Math.round(panelHeight * 0.16),
-      ui(isPhone ? 42 : 52),
-      ui(90),
+    const topContentInset = Phaser.Math.Clamp(
+      Math.round(panelHeight * 0.22),
+      Math.round(closeDiameter + closeInsetY + ui(12)),
+      ui(126),
     );
-    const rowAreaBottom = panelHeight / 2 - Phaser.Math.Clamp(
-      Math.round(panelHeight * 0.12),
-      ui(isPhone ? 30 : 36),
-      ui(72),
+    const bottomContentInset = Phaser.Math.Clamp(
+      Math.round(panelHeight * 0.065),
+      ui(isPhone ? 10 : 12),
+      ui(26),
     );
-    const rowCount = this.settingsRows.length;
-    const rowGap = rowCount > 1
-      ? (rowAreaBottom - rowAreaTop) / (rowCount - 1)
+    const rowAreaTop = -panelHeight / 2 + topContentInset + rowHeight / 2;
+    const rowAreaBottom = panelHeight / 2 - bottomContentInset - rowHeight / 2;
+    const desiredRowStride = rowHeight + rowSpacing;
+    const minRowStride = rowHeight + ui(4);
+    const maxRowStride = rowCount > 1 ? (rowAreaBottom - rowAreaTop) / (rowCount - 1) : 0;
+    const rowStride = rowCount > 1
+      ? Phaser.Math.Clamp(desiredRowStride, minRowStride, Math.max(minRowStride, maxRowStride))
       : 0;
     const rowWidth = panelWidth - sidePadding * 2;
-    const rowHeight = Phaser.Math.Clamp(
-      Math.round(panelHeight * 0.13),
-      ui(isPhone ? 44 : 50),
-      ui(90),
-    );
     const innerPadding = Phaser.Math.Clamp(
       Math.round(rowWidth * 0.08),
       ui(isPhone ? 12 : 16),
@@ -1871,7 +1887,7 @@ export class MainMenuScene extends Phaser.Scene {
 
     for (let i = 0; i < this.settingsRows.length; i++) {
       const row = this.settingsRows[i];
-      const rowY = rowAreaTop + i * rowGap;
+      const rowY = rowAreaTop + i * rowStride;
 
       row.rowBg.setPosition(0, Math.round(rowY));
       row.rowBg.setSize(rowWidth, rowHeight);

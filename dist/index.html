@@ -70,10 +70,315 @@
         transform: translateZ(0);
         backface-visibility: hidden;
       }
+    
+
+.mosaik-level-select-root {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  pointer-events: none;
+  touch-action: auto;
+}
+
+.mosaik-level-select-root .sections-overlay {
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background:
+    radial-gradient(circle at 72% 10%, rgba(216, 180, 118, 0.22), rgba(216, 180, 118, 0) 38%),
+    radial-gradient(circle at 18% 84%, rgba(159, 47, 31, 0.22), rgba(159, 47, 31, 0) 45%),
+    rgba(19, 13, 12, 0.62);
+  backdrop-filter: blur(4px);
+  pointer-events: none;
+  padding: 14px;
+  touch-action: auto;
+}
+
+.mosaik-level-select-root .sections-overlay.is-open {
+  display: flex;
+  pointer-events: auto;
+}
+
+.mosaik-level-select-root .sections-panel {
+  width: min(620px, calc(var(--app-vw, 100vw) - 18px));
+  height: clamp(360px, 86vh, 780px);
+  border-radius: 18px;
+  border: 1px solid rgba(216, 180, 118, 0.72);
+  background:
+    linear-gradient(180deg, rgba(42, 27, 24, 0.96), rgba(23, 16, 14, 0.95)),
+    radial-gradient(circle at 12% 6%, rgba(216, 180, 118, 0.1), rgba(216, 180, 118, 0) 45%);
+  box-shadow:
+    0 26px 40px rgba(0, 0, 0, 0.52),
+    inset 0 0 0 1px rgba(243, 231, 210, 0.17);
+  padding: 14px;
+  pointer-events: auto;
+  font-family: var(--jp-font-ui, "Yu Gothic UI", "Hiragino Kaku Gothic ProN", "Meiryo", "Noto Sans JP", sans-serif);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  overflow: hidden;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.mosaik-level-select-root .sections-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(216, 180, 118, 0.26);
+}
+
+.mosaik-level-select-root .sections-title {
+  margin: 0;
+  font-size: clamp(30px, 5vw, 46px);
+  line-height: 1;
+  letter-spacing: 0.04em;
+  font-weight: 700;
+  color: var(--jp-text-light, #f9f1e6);
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.44);
+  font-family: var(--jp-font-display, "Yu Mincho", "Hiragino Mincho ProN", "MS Mincho", "Noto Serif JP", serif);
+}
+
+.mosaik-level-select-root .sections-subtitle {
+  margin: 7px 0 0;
+  color: var(--jp-text-muted, #d8c6a8);
+  font-size: 14px;
+  letter-spacing: 0.02em;
+  font-weight: 600;
+}
+
+.mosaik-level-select-root .sections-close-btn {
+  min-width: 102px;
+  min-height: 46px;
+  border-radius: 6px;
+  border: 2px solid rgba(216, 180, 118, 0.62);
+  background: linear-gradient(180deg, rgba(35, 56, 78, 0.95), rgba(26, 42, 58, 0.95));
+  color: var(--jp-text-light, #f9f1e6);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  transition: transform 120ms ease, filter 120ms ease;
+  box-shadow: inset 0 0 0 1px rgba(243, 231, 210, 0.16);
+}
+
+.mosaik-level-select-root .sections-close-btn:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.07);
+}
+
+.mosaik-level-select-root .sections-close-btn:active {
+  transform: translateY(1px);
+}
+
+.mosaik-level-select-root .sections-scroll {
+  min-height: 0;
+  border-radius: 12px;
+  border: 1px solid rgba(216, 180, 118, 0.36);
+  background:
+    linear-gradient(180deg, rgba(19, 13, 12, 0.5), rgba(19, 13, 12, 0.5)),
+    radial-gradient(circle at 100% 0%, rgba(216, 180, 118, 0.08), rgba(216, 180, 118, 0) 36%);
+  padding: 10px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(216, 180, 118, 0.88) rgba(19, 13, 12, 0.72);
+}
+
+.mosaik-level-select-root .sections-scroll::-webkit-scrollbar {
+  width: 11px;
+}
+
+.mosaik-level-select-root .sections-scroll::-webkit-scrollbar-track {
+  border-radius: 999px;
+  background: rgba(19, 13, 12, 0.76);
+}
+
+.mosaik-level-select-root .sections-scroll::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  border: 2px solid rgba(19, 13, 12, 0.64);
+  background: linear-gradient(180deg, rgba(216, 180, 118, 0.96), rgba(180, 137, 74, 0.94));
+}
+
+.mosaik-level-select-root .sections-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  align-content: start;
+}
+
+.mosaik-level-select-root .sections-level-btn {
+  min-height: 74px;
+  aspect-ratio: 1 / 1;
+  border-radius: 6px;
+  border: 1px solid rgba(216, 180, 118, 0.54);
+  background: linear-gradient(180deg, rgba(243, 231, 210, 0.96), rgba(219, 200, 172, 0.95));
+  box-shadow:
+    0 7px 16px rgba(0, 0, 0, 0.35),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.34);
+  color: var(--jp-text-deep, #352015);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 10px;
+  cursor: pointer;
+  transition: transform 120ms ease, filter 120ms ease, opacity 120ms ease, border-color 120ms ease;
+  text-align: center;
+  width: 100%;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.mosaik-level-select-root .sections-level-btn:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.02);
+}
+
+.mosaik-level-select-root .sections-level-btn:active {
+  transform: translateY(1px);
+}
+
+.mosaik-level-select-root .sections-level-number {
+  font-family: var(--jp-font-display, "Yu Mincho", "Hiragino Mincho ProN", "MS Mincho", "Noto Serif JP", serif);
+  font-size: clamp(26px, 5.2vw, 40px);
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.mosaik-level-select-root .sections-level-btn.done {
+  border-color: rgba(61, 111, 99, 0.96);
+}
+
+.mosaik-level-select-root .sections-level-btn.current {
+  background: linear-gradient(180deg, rgba(168, 55, 35, 0.98), rgba(139, 42, 26, 0.98));
+  border-color: rgba(216, 180, 118, 0.95);
+  color: var(--jp-text-light, #f9f1e6);
+  box-shadow:
+    0 10px 18px rgba(0, 0, 0, 0.44),
+    inset 0 0 0 1px rgba(243, 231, 210, 0.24);
+}
+
+.mosaik-level-select-root .sections-level-btn.locked {
+  background: linear-gradient(180deg, rgba(76, 60, 55, 0.8), rgba(56, 44, 39, 0.84));
+  color: rgba(216, 198, 168, 0.66);
+  border-color: rgba(216, 180, 118, 0.26);
+  cursor: default;
+  box-shadow: none;
+}
+
+.mosaik-level-select-root .sections-level-btn.locked:hover,
+.mosaik-level-select-root .sections-level-btn.locked:active {
+  transform: none;
+  filter: none;
+}
+
+.mosaik-level-select-root .sections-actions {
+  display: block;
+  padding-top: 2px;
+}
+
+.mosaik-level-select-root .sections-action-btn {
+  min-height: 56px;
+  width: 100%;
+  border-radius: 6px;
+  border: 2px solid transparent;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  transition: transform 120ms ease, filter 120ms ease;
+  appearance: none;
+  -webkit-appearance: none;
+  font-family: var(--jp-font-display, "Yu Mincho", "Hiragino Mincho ProN", "MS Mincho", "Noto Serif JP", serif);
+}
+
+.mosaik-level-select-root .sections-action-btn.primary {
+  background: linear-gradient(180deg, rgba(168, 55, 35, 0.98), rgba(139, 42, 26, 0.98));
+  color: var(--jp-text-light, #f9f1e6);
+  border-color: rgba(216, 180, 118, 0.82);
+  box-shadow:
+    0 12px 18px rgba(0, 0, 0, 0.4),
+    inset 0 0 0 1px rgba(243, 231, 210, 0.26);
+}
+
+.mosaik-level-select-root .sections-action-btn:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.03);
+}
+
+.mosaik-level-select-root .sections-action-btn:active {
+  transform: translateY(1px);
+}
+
+.mosaik-level-select-root .sections-action-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+  transform: none;
+  filter: none;
+}
+
+@media (max-width: 560px) {
+  .mosaik-level-select-root .sections-panel {
+    width: calc(var(--app-vw, 100vw) - 12px);
+    border-radius: 14px;
+    padding: 11px;
+    gap: 10px;
+  }
+
+  .mosaik-level-select-root .sections-title {
+    font-size: clamp(26px, 7vw, 36px);
+  }
+
+  .mosaik-level-select-root .sections-subtitle {
+    font-size: 13px;
+  }
+
+  .mosaik-level-select-root .sections-close-btn {
+    min-width: 92px;
+    min-height: 42px;
+    font-size: 16px;
+  }
+
+  .mosaik-level-select-root .sections-grid {
+    gap: 7px;
+  }
+
+  .mosaik-level-select-root .sections-level-btn {
+    min-height: 68px;
+    border-radius: 6px;
+  }
+
+  .mosaik-level-select-root .sections-level-number {
+    font-size: clamp(24px, 7.2vw, 34px);
+  }
+
+  .mosaik-level-select-root .sections-action-btn {
+    min-height: 52px;
+    font-size: 19px;
+  }
+}
+
+@media (max-width: 380px) {
+  .mosaik-level-select-root .sections-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
     </style>
-    <script type="module" crossorigin src="/assets/index-DDAeVRDO.js"></script>
+    <script type="module" crossorigin src="/assets/index-CVCRQW6p.js"></script>
   </head>
   <body>
     <div id="game-root"></div>
   </body>
 </html>
+

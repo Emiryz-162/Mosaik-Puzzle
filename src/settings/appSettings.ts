@@ -25,15 +25,9 @@ export const APP_SETTING_ITEMS: Array<{ key: AppSettingKey; label: string }> = [
     key: 'haptic',
     label: 'Haptics',
   },
-  {
-    key: 'zenParticles',
-    label: 'Petals',
-  },
-  {
-    key: 'cinematicMotion',
-    label: 'Motion',
-  },
 ];
+
+const ALWAYS_ON_SETTINGS: AppSettingKey[] = ['zenParticles', 'cinematicMotion'];
 
 const getStorage = (): Storage | undefined => {
   if (typeof window === 'undefined' || !window.localStorage) return undefined;
@@ -57,6 +51,9 @@ export const readAppSettings = (): AppSettings => {
         normalized[key] = parsed[key] as boolean;
       }
     }
+    for (const key of ALWAYS_ON_SETTINGS) {
+      normalized[key] = true;
+    }
     return normalized;
   } catch {
     return { ...DEFAULT_APP_SETTINGS };
@@ -67,7 +64,11 @@ export const persistAppSettings = (settings: AppSettings): void => {
   const storage = getStorage();
   if (!storage) return;
   try {
-    storage.setItem(APP_SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+    const normalized: AppSettings = { ...settings };
+    for (const key of ALWAYS_ON_SETTINGS) {
+      normalized[key] = true;
+    }
+    storage.setItem(APP_SETTINGS_STORAGE_KEY, JSON.stringify(normalized));
   } catch {
     // Keep scene interactions resilient when storage is unavailable.
   }
