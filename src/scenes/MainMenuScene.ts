@@ -237,11 +237,37 @@ export class MainMenuScene extends Phaser.Scene {
   private triggerHaptic(type: HapticPattern): void {
     if (!this.menuSettings.haptic) return;
     const trigger = (window as unknown as { triggerHaptic?: (pattern: HapticPattern) => void }).triggerHaptic;
-    if (typeof trigger !== 'function') return;
+    if (typeof trigger === 'function') {
+      try {
+        trigger(type);
+        return;
+      } catch {
+        // Fall back to Vibration API when host bridge is unavailable.
+      }
+    }
+
+    if (typeof window === 'undefined' || typeof navigator === 'undefined') return;
+    if (typeof navigator.vibrate !== 'function') return;
+    const isTouchDevice =
+      navigator.maxTouchPoints > 0 ||
+      (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches);
+    if (!isTouchDevice) return;
+
+    const pattern: number | number[] =
+      type === 'heavy'
+        ? 36
+        : type === 'medium'
+          ? 24
+          : type === 'success'
+            ? [18, 40, 24]
+            : type === 'error'
+              ? [30, 50, 30]
+              : 14;
+
     try {
-      trigger(type);
+      navigator.vibrate(pattern);
     } catch {
-      // Keep menu interactions resilient when host bridge is unavailable.
+      // Ignore unsupported vibration calls gracefully.
     }
   }
 
@@ -535,7 +561,6 @@ export class MainMenuScene extends Phaser.Scene {
     }
 
     this.levelPanelOverlay.on('pointerdown', () => {
-      this.triggerHaptic('light');
       this.toggleLevelPanel(false);
     });
   }
@@ -547,7 +572,6 @@ export class MainMenuScene extends Phaser.Scene {
       .setAlpha(0)
       .setInteractive({ useHandCursor: true });
     this.settingsOverlay.on('pointerdown', () => {
-      this.triggerHaptic('light');
       this.toggleSettingsPanel(false);
     });
 
@@ -589,7 +613,6 @@ export class MainMenuScene extends Phaser.Scene {
     this.settingsCloseButtonBg.on('pointerover', () => applySettingsCloseHover(true));
     this.settingsCloseButtonBg.on('pointerout', () => applySettingsCloseHover(false));
     this.settingsCloseButtonBg.on('pointerdown', () => {
-      this.triggerHaptic('light');
       this.tweens.add({
         targets: [this.settingsCloseButtonBg, this.settingsCloseButtonRing, this.settingsCloseButtonIcon],
         scaleX: 0.94,
@@ -651,7 +674,6 @@ export class MainMenuScene extends Phaser.Scene {
     plate.on('pointerover', () => this.setMenuButtonHover(button, true));
     plate.on('pointerout', () => this.setMenuButtonHover(button, false));
     plate.on('pointerdown', () => {
-      this.triggerHaptic('light');
       this.tweens.add({
         targets: button.container,
         scaleX: 0.98,
@@ -707,11 +729,9 @@ export class MainMenuScene extends Phaser.Scene {
     bg.on('pointerover', () => applyHover(true));
     bg.on('pointerout', () => applyHover(false));
     bg.on('pointerdown', () => {
-      this.triggerHaptic('light');
       onPress();
     });
     text.on('pointerdown', () => {
-      this.triggerHaptic('light');
       onPress();
     });
     return button;
@@ -734,7 +754,6 @@ export class MainMenuScene extends Phaser.Scene {
     const toggleKnob = this.add.circle(0, 0, 9, this.theme.colors.vermillion, 0.98);
 
     const onPress = (): void => {
-      this.triggerHaptic('light');
       this.toggleMenuSetting(key);
     };
     rowBg.on('pointerdown', onPress);
@@ -998,7 +1017,6 @@ export class MainMenuScene extends Phaser.Scene {
   }
 
   private handleLevelRowPressed(levelIndex: number): void {
-    this.triggerHaptic('light');
     this.selectLevel(levelIndex);
   }
 
@@ -1059,7 +1077,6 @@ export class MainMenuScene extends Phaser.Scene {
   private startSelectedLevel(): void {
     const level = this.levels[this.selectedLevelIndex];
     if (!level) return;
-    this.triggerHaptic('medium');
     this.scene.start('GameScene', { levelId: level.id });
   }
 

@@ -351,11 +351,37 @@ export class GameScene extends Phaser.Scene {
   private triggerHaptic(type: HapticPattern): void {
     if (!this.settingsState.haptic) return;
     const trigger = (window as unknown as { triggerHaptic?: (pattern: HapticPattern) => void }).triggerHaptic;
-    if (typeof trigger !== 'function') return;
+    if (typeof trigger === 'function') {
+      try {
+        trigger(type);
+        return;
+      } catch {
+        // Fall back to Vibration API when host bridge is unavailable.
+      }
+    }
+
+    if (typeof window === 'undefined' || typeof navigator === 'undefined') return;
+    if (typeof navigator.vibrate !== 'function') return;
+    const isTouchDevice =
+      navigator.maxTouchPoints > 0 ||
+      (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches);
+    if (!isTouchDevice) return;
+
+    const pattern: number | number[] =
+      type === 'heavy'
+        ? 36
+        : type === 'medium'
+          ? 24
+          : type === 'success'
+            ? [18, 40, 24]
+            : type === 'error'
+              ? [30, 50, 30]
+              : 14;
+
     try {
-      trigger(type);
+      navigator.vibrate(pattern);
     } catch {
-      // Keep gameplay resilient when host bridge is unavailable.
+      // Ignore unsupported vibration calls gracefully.
     }
   }
 
@@ -489,7 +515,6 @@ export class GameScene extends Phaser.Scene {
 
   private handleTileSelected(): void {
     this.playSfx(SFX_ASSETS.tileSelect);
-    this.triggerHaptic('light');
   }
 
   private handlePairMatch(): void {
@@ -499,7 +524,6 @@ export class GameScene extends Phaser.Scene {
 
   private handlePairImpact(firstTileId?: number, secondTileId?: number): void {
     this.playSfx(SFX_ASSETS.pairCollisionImpact);
-    this.triggerHaptic('heavy');
     const firstTile =
       typeof firstTileId === 'number'
         ? this.board.getTileById(firstTileId)
@@ -525,7 +549,6 @@ export class GameScene extends Phaser.Scene {
 
   private handleLayerUncover(revealedTileIds?: number[] | number): void {
     this.playSfx(SFX_ASSETS.layerUncover);
-    this.triggerHaptic('medium');
     const ids = Array.isArray(revealedTileIds) ? revealedTileIds : [];
     if (ids.length > 0) {
       this.playLayerRevealPopVfx(ids);
@@ -722,7 +745,6 @@ export class GameScene extends Phaser.Scene {
     }
 
     this.playSfx(SFX_ASSETS.hintReveal);
-    this.triggerHaptic('light');
     const pulseDuration = Math.max(320, Math.round(HINT_REVEAL_DURATION * 0.72));
     const [first, second] = rescuedPair;
     first.playHintPulse(pulseDuration);
@@ -740,7 +762,6 @@ export class GameScene extends Phaser.Scene {
     this.refreshStalemateButtons();
     this.syncUndoButtonState();
     this.syncHintButtonState();
-    this.triggerHaptic('error');
     this.tweens.killTweensOf([this.stalemateOverlay, this.stalematePanel]);
 
     this.stalemateOverlay.setVisible(true).setAlpha(0);
@@ -1250,7 +1271,6 @@ export class GameScene extends Phaser.Scene {
     this.settingsCloseBg.on('pointerover', () => applySettingsCloseHover(true));
     this.settingsCloseBg.on('pointerout', () => applySettingsCloseHover(false));
     this.settingsCloseBg.on('pointerdown', () => {
-      this.triggerHaptic('light');
       this.tweens.add({
         targets: [this.settingsCloseBg, this.settingsCloseRing, this.settingsCloseIcon],
         scaleX: 0.94,
@@ -1500,7 +1520,6 @@ export class GameScene extends Phaser.Scene {
     hitZone.on('pointerout', () => this.setHudIconButtonHover(button, false));
     hitZone.on('pointerdown', () => {
       if (!button.enabled) return;
-      this.triggerHaptic('light');
       onPress();
     });
     return button;
@@ -1576,7 +1595,6 @@ export class GameScene extends Phaser.Scene {
     const toggleKnob = this.add.circle(0, 0, 9, this.theme.colors.vermillion, 0.98);
 
     const onPress = (): void => {
-      this.triggerHaptic('light');
       this.toggleSetting(key);
     };
     rowBg.on('pointerdown', onPress);
@@ -1637,7 +1655,6 @@ export class GameScene extends Phaser.Scene {
     };
 
     const handlePress = (): void => {
-      this.triggerHaptic('light');
       this.tweens.add({
         targets: [bg, text],
         scaleX: 0.97,

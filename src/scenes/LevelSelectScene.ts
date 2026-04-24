@@ -629,7 +629,6 @@ export class LevelSelectScene extends Phaser.Scene {
       return;
     }
 
-    this.triggerHaptic('light');
     this.selectedLevelIndex = levelId - 1;
     this.renderSections();
   }
@@ -639,13 +638,11 @@ export class LevelSelectScene extends Phaser.Scene {
     if (!level) {
       return;
     }
-    this.triggerHaptic('medium');
     this.transitionTo('GameScene', { levelId: level.id });
   }
 
   private goBackToMenu(): void {
     const level = this.levels[this.selectedLevelIndex];
-    this.triggerHaptic('light');
     this.transitionTo('MainMenuScene', { levelId: level?.id ?? DEFAULT_LEVEL_ID });
   }
 
@@ -743,11 +740,37 @@ export class LevelSelectScene extends Phaser.Scene {
   private triggerHaptic(type: HapticPattern): void {
     if (!this.hapticEnabled) return;
     const trigger = (window as unknown as { triggerHaptic?: (pattern: HapticPattern) => void }).triggerHaptic;
-    if (typeof trigger !== 'function') return;
+    if (typeof trigger === 'function') {
+      try {
+        trigger(type);
+        return;
+      } catch {
+        // Fall back to Vibration API when host bridge is unavailable.
+      }
+    }
+
+    if (typeof window === 'undefined' || typeof navigator === 'undefined') return;
+    if (typeof navigator.vibrate !== 'function') return;
+    const isTouchDevice =
+      navigator.maxTouchPoints > 0 ||
+      (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches);
+    if (!isTouchDevice) return;
+
+    const pattern: number | number[] =
+      type === 'heavy'
+        ? 36
+        : type === 'medium'
+          ? 24
+          : type === 'success'
+            ? [18, 40, 24]
+            : type === 'error'
+              ? [30, 50, 30]
+              : 14;
+
     try {
-      trigger(type);
+      navigator.vibrate(pattern);
     } catch {
-      // Keep navigation resilient when host bridge is unavailable.
+      // Ignore unsupported vibration calls gracefully.
     }
   }
 }
