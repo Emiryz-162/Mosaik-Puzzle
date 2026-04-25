@@ -30,8 +30,12 @@ export const APP_SETTING_ITEMS: Array<{ key: AppSettingKey; label: string }> = [
 const ALWAYS_ON_SETTINGS: AppSettingKey[] = ['zenParticles', 'cinematicMotion'];
 
 const getStorage = (): Storage | undefined => {
-  if (typeof window === 'undefined' || !window.localStorage) return undefined;
-  return window.localStorage;
+  if (typeof window === 'undefined') return undefined;
+  try {
+    return window.localStorage;
+  } catch {
+    return undefined;
+  }
 };
 
 export const readAppSettings = (): AppSettings => {

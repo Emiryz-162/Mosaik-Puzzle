@@ -6,9 +6,53 @@ import { MainMenuScene } from './scenes/MainMenuScene';
 const MAX_RENDER_DPR_DESKTOP = 3;
 const MAX_RENDER_DPR_MOBILE = 2;
 
+let bootErrorShown = false;
+
+const showBootError = (reason: unknown): void => {
+  if (bootErrorShown) return;
+  bootErrorShown = true;
+
+  const message = reason instanceof Error ? reason.message : String(reason ?? 'Unknown error');
+  console.error('[mosaik] boot error:', reason);
+
+  const host = document.getElementById('game-root') ?? document.body;
+  const panel = document.createElement('div');
+  panel.setAttribute('role', 'alert');
+  panel.style.position = 'fixed';
+  panel.style.inset = '0';
+  panel.style.zIndex = '9999';
+  panel.style.display = 'grid';
+  panel.style.placeItems = 'center';
+  panel.style.padding = '16px';
+  panel.style.background = 'rgba(19, 13, 12, 0.95)';
+  panel.style.color = '#f9f1e6';
+  panel.style.fontFamily = 'system-ui, sans-serif';
+  panel.style.fontSize = '15px';
+  panel.style.textAlign = 'center';
+  panel.textContent = `Mosaik baslatilamadi: ${message}`;
+  host.appendChild(panel);
+};
+
+const bindGlobalBootErrorHandlers = (): void => {
+  window.addEventListener('error', event => {
+    showBootError(event.error ?? event.message);
+  });
+
+  window.addEventListener('unhandledrejection', event => {
+    showBootError(event.reason);
+  });
+};
+
 const getRenderDpr = (): number => {
   const raw = window.devicePixelRatio || 1;
-  const isCoarsePointer = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
+  let isCoarsePointer = false;
+  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+    try {
+      isCoarsePointer = window.matchMedia('(pointer: coarse)').matches;
+    } catch {
+      isCoarsePointer = false;
+    }
+  }
   const maxDpr = isCoarsePointer ? MAX_RENDER_DPR_MOBILE : MAX_RENDER_DPR_DESKTOP;
   // Keep fractional DPR for smoother scaling while capping mobile GPU load.
   return Math.max(1, Math.min(maxDpr, raw));
@@ -53,10 +97,18 @@ const createConfig = (): Phaser.Types.Core.GameConfig => {
   };
 };
 
+bindGlobalBootErrorHandlers();
 syncViewportCssVars();
-const game = new Phaser.Game(createConfig());
+let game: Phaser.Game | null = null;
+
+try {
+  game = new Phaser.Game(createConfig());
+} catch (error) {
+  showBootError(error);
+}
 
 const syncHighDpiCanvas = (): void => {
+  if (!game) return;
   syncViewportCssVars();
   const dpr = getRenderDpr();
   const { width, height } = getViewportSize();

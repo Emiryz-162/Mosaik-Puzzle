@@ -6,6 +6,18 @@ type StoredProgressRecord = Record<string, LevelProgress>;
 
 const STORAGE_KEY = 'mosaik_level_progress_v1';
 
+const getStorage = (): Storage | undefined => {
+  if (typeof window === 'undefined') {
+    return undefined;
+  }
+
+  try {
+    return window.localStorage;
+  } catch {
+    return undefined;
+  }
+};
+
 export function recordLevelCompletion(levelId: string): LevelProgress {
   const record = readProgressRecord();
   const nextProgress: LevelProgress = {
@@ -22,14 +34,14 @@ export function getAllLevelProgress(): StoredProgressRecord {
 }
 
 function readProgressRecord(): StoredProgressRecord {
-  if (typeof window === 'undefined' || !window.localStorage) {
+  const storage = getStorage();
+  if (!storage) {
     return {};
   }
 
-  const raw = window.localStorage.getItem(STORAGE_KEY);
-  if (!raw) return {};
-
   try {
+    const raw = storage.getItem(STORAGE_KEY);
+    if (!raw) return {};
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') return {};
 
@@ -50,12 +62,13 @@ function readProgressRecord(): StoredProgressRecord {
 }
 
 function writeProgressRecord(record: StoredProgressRecord): void {
-  if (typeof window === 'undefined' || !window.localStorage) {
+  const storage = getStorage();
+  if (!storage) {
     return;
   }
 
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(record));
+    storage.setItem(STORAGE_KEY, JSON.stringify(record));
   } catch {
     // Keep gameplay resilient even if storage quota is full or blocked.
   }

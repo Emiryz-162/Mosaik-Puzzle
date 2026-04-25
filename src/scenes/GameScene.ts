@@ -93,31 +93,31 @@ type HapticPattern = 'light' | 'medium' | 'heavy' | 'success' | 'error';
 type ThemeFolder = (typeof TILE_THEME_SEQUENCE)[number]['folder'];
 
 const SFX_ASSETS = {
-  tileSelect: { key: 'sfx_tile_select', path: '/assets/audio/sfx/tile_select.ogg', volume: 0.34 },
-  pairMatch: { key: 'sfx_pair_match', path: '/assets/audio/sfx/pair_match.ogg', volume: 0.46 },
-  pairMismatch: { key: 'sfx_pair_mismatch', path: '/assets/audio/sfx/pair_mismatch.ogg', volume: 0.42 },
-  pairCollisionImpact: { key: 'sfx_pair_collision_impact', path: '/assets/audio/sfx/pair_collision_impact.ogg', volume: 0.62 },
-  layerUncover: { key: 'sfx_layer_uncover', path: '/assets/audio/sfx/layer_uncover.ogg', volume: 0.4 },
-  boardRotate: { key: 'sfx_board_rotate', path: '/assets/audio/sfx/board_rotate_whoosh.ogg', volume: 0.5 },
-  hintReveal: { key: 'sfx_hint_reveal', path: '/assets/audio/sfx/hint_reveal.ogg', volume: 0.38 },
-  undoRewind: { key: 'sfx_undo_rewind', path: '/assets/audio/sfx/undo_rewind.ogg', volume: 0.45 },
-  puzzleComplete: { key: 'sfx_puzzle_complete', path: '/assets/audio/sfx/puzzle_complete.ogg', volume: 0.5 },
+  tileSelect: { key: 'sfx_tile_select', path: 'assets/audio/sfx/tile_select.ogg', volume: 0.34 },
+  pairMatch: { key: 'sfx_pair_match', path: 'assets/audio/sfx/pair_match.ogg', volume: 0.46 },
+  pairMismatch: { key: 'sfx_pair_mismatch', path: 'assets/audio/sfx/pair_mismatch.ogg', volume: 0.42 },
+  pairCollisionImpact: { key: 'sfx_pair_collision_impact', path: 'assets/audio/sfx/pair_collision_impact.ogg', volume: 0.62 },
+  layerUncover: { key: 'sfx_layer_uncover', path: 'assets/audio/sfx/layer_uncover.ogg', volume: 0.4 },
+  boardRotate: { key: 'sfx_board_rotate', path: 'assets/audio/sfx/board_rotate_whoosh.ogg', volume: 0.5 },
+  hintReveal: { key: 'sfx_hint_reveal', path: 'assets/audio/sfx/hint_reveal.ogg', volume: 0.38 },
+  undoRewind: { key: 'sfx_undo_rewind', path: 'assets/audio/sfx/undo_rewind.ogg', volume: 0.45 },
+  puzzleComplete: { key: 'sfx_puzzle_complete', path: 'assets/audio/sfx/puzzle_complete.ogg', volume: 0.5 },
 } as const;
 
 const AMBIENCE_ASSETS: Record<ThemeFolder, { key: string; path: string; volume: number }> = {
   nature: {
     key: 'ambience_nature_loop',
-    path: '/assets/audio/ambience/nature/nature_ambient.wav',
+    path: 'assets/audio/ambience/nature/nature_ambient.wav',
     volume: 0.3,
   },
   traditional: {
     key: 'ambience_traditional_loop',
-    path: '/assets/audio/ambience/traditional/traditional_ambient.wav',
+    path: 'assets/audio/ambience/traditional/traditional_ambient.wav',
     volume: 0.28,
   },
   masks: {
     key: 'ambience_masks_loop',
-    path: '/assets/audio/ambience/masks/mask-ambient.wav',
+    path: 'assets/audio/ambience/masks/mask-ambient.wav',
     volume: 0.28,
   },
 } as const;
@@ -286,33 +286,33 @@ export class GameScene extends Phaser.Scene {
       if (this.textures.exists(type)) {
         this.textures.remove(type);
       }
-      this.load.image(type, `/assets/tiles/${theme.folder}/${themeTextureName}.png`);
+      this.load.image(type, `assets/tiles/${theme.folder}/${themeTextureName}.png`);
     }
 
     if (!this.textures.exists(this.preloadThemeBackgroundKey)) {
       this.load.image(
         this.preloadThemeBackgroundKey,
-        `/assets/backgrounds/${theme.backgroundFilename}`,
+        `assets/backgrounds/${theme.backgroundFilename}`,
       );
     }
     if (!this.textures.exists(TILE_BASE_TEXTURE_KEY)) {
-      this.load.image(TILE_BASE_TEXTURE_KEY, '/assets/tiles/tile.png');
+      this.load.image(TILE_BASE_TEXTURE_KEY, 'assets/tiles/tile.png');
     }
 
     if (!this.textures.exists(GameScene.HUD_ICON_BACK_KEY)) {
-      this.load.image(GameScene.HUD_ICON_BACK_KEY, '/assets/icons/back.svg');
+      this.load.image(GameScene.HUD_ICON_BACK_KEY, 'assets/icons/back.svg');
     }
     if (!this.textures.exists(GameScene.HUD_ICON_HINT_KEY)) {
-      this.load.image(GameScene.HUD_ICON_HINT_KEY, '/assets/icons/game-hint.svg');
+      this.load.image(GameScene.HUD_ICON_HINT_KEY, 'assets/icons/game-hint.svg');
     }
     if (!this.textures.exists(GameScene.HUD_ICON_UNDO_KEY)) {
-      this.load.image(GameScene.HUD_ICON_UNDO_KEY, '/assets/icons/game_undo.svg');
+      this.load.image(GameScene.HUD_ICON_UNDO_KEY, 'assets/icons/game_undo.svg');
     }
     if (!this.textures.exists(GameScene.HUD_ICON_SETTINGS_KEY)) {
-      this.load.image(GameScene.HUD_ICON_SETTINGS_KEY, '/assets/icons/settings.svg');
+      this.load.image(GameScene.HUD_ICON_SETTINGS_KEY, 'assets/icons/settings.svg');
     }
     if (!this.textures.exists(GameScene.SETTINGS_CLOSE_ICON_KEY)) {
-      this.load.image(GameScene.SETTINGS_CLOSE_ICON_KEY, '/assets/icons/close.svg');
+      this.load.image(GameScene.SETTINGS_CLOSE_ICON_KEY, 'assets/icons/close.svg');
     }
 
     this.preloadSfxAssets();

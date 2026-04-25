@@ -185,7 +185,6 @@ export class MainMenuScene extends Phaser.Scene {
   private levelPanelCloseButton!: PanelButtonUI;
   private levelPanelPlayButton!: PanelButtonUI;
   private levelListContainer!: Phaser.GameObjects.Container;
-  private levelListMaskGraphics!: Phaser.GameObjects.Graphics;
   private levelListScrollbarTrack!: Phaser.GameObjects.Rectangle;
   private levelListScrollbarThumb!: Phaser.GameObjects.Rectangle;
   private levelListRows: LevelListRowUI[] = [];
@@ -224,11 +223,11 @@ export class MainMenuScene extends Phaser.Scene {
     if (!this.textures.exists(MainMenuScene.MENU_BACKGROUND_KEY)) {
       this.load.image(
         MainMenuScene.MENU_BACKGROUND_KEY,
-        `/assets/backgrounds/${MAIN_MENU_BACKGROUND_FILENAME}`,
+        `assets/backgrounds/${MAIN_MENU_BACKGROUND_FILENAME}`,
       );
     }
     if (!this.textures.exists(MainMenuScene.SETTINGS_CLOSE_ICON_KEY)) {
-      this.load.image(MainMenuScene.SETTINGS_CLOSE_ICON_KEY, '/assets/icons/close.svg');
+      this.load.image(MainMenuScene.SETTINGS_CLOSE_ICON_KEY, 'assets/icons/close.svg');
     }
   }
 
@@ -475,9 +474,6 @@ export class MainMenuScene extends Phaser.Scene {
     ]);
 
     this.levelListContainer = this.add.container(0, 0).setDepth(515).setVisible(false);
-    // Dedicated graphics object used only for clipping geometry.
-    this.levelListMaskGraphics = this.make.graphics({ x: 0, y: 0 });
-    this.levelListContainer.setMask(this.levelListMaskGraphics.createGeometryMask());
 
     for (let levelIndex = 0; levelIndex < this.levels.length; levelIndex++) {
       const rowBg = this.add.rectangle(0, 0, 96, 64, this.theme.colors.paperDeep, 0.94)
@@ -1632,15 +1628,6 @@ export class MainMenuScene extends Phaser.Scene {
     const viewportHeight = Math.max(ui(104), frameHeight - frameInset * 2);
 
     this.levelListViewport.setTo(viewportX, viewportY, viewportWidth, viewportHeight);
-    this.levelListMaskGraphics.clear();
-    this.levelListMaskGraphics.fillStyle(0xffffff, 1);
-    const maskInset = 1;
-    this.levelListMaskGraphics.fillRect(
-      this.levelListViewport.x + maskInset,
-      this.levelListViewport.y + maskInset,
-      Math.max(1, this.levelListViewport.width - maskInset * 2),
-      Math.max(1, this.levelListViewport.height - maskInset * 2),
-    );
 
     const viewportAreaLocalX = this.levelListFrame.x - frameWidth / 2 + frameInset + viewportWidth / 2;
     const viewportAreaLocalY = this.levelListFrame.y;

@@ -89,7 +89,7 @@ export class LevelSelectScene extends Phaser.Scene {
     if (!this.textures.exists(LevelSelectScene.BACKGROUND_KEY)) {
       this.load.image(
         LevelSelectScene.BACKGROUND_KEY,
-        `/assets/backgrounds/${MAIN_MENU_BACKGROUND_FILENAME}`,
+        `assets/backgrounds/${MAIN_MENU_BACKGROUND_FILENAME}`,
       );
     }
   }
