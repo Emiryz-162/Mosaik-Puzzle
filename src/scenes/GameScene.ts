@@ -218,9 +218,14 @@ export class GameScene extends Phaser.Scene {
   private hudStatsShadow!: Phaser.GameObjects.Rectangle;
   private hudStatsBg!: Phaser.GameObjects.Rectangle;
   private hudStatsBorder!: Phaser.GameObjects.Rectangle;
+  private hudStatsDivider!: Phaser.GameObjects.Rectangle;
+  private hudStatsDividerTopDot!: Phaser.GameObjects.Arc;
+  private hudStatsDividerBottomDot!: Phaser.GameObjects.Arc;
   private moveCount: number = 0;
   private moveText!: Phaser.GameObjects.Text;
   private levelText!: Phaser.GameObjects.Text;
+  private rotationTurnsText!: Phaser.GameObjects.Text;
+  private rotationLabelText!: Phaser.GameObjects.Text;
   private rotationCompass!: Phaser.GameObjects.Container;
   private rotationCompassNeedle!: Phaser.GameObjects.Rectangle;
   private backButton!: HudIconButtonUI;
@@ -316,7 +321,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     if (!this.textures.exists(GameScene.HUD_ICON_BACK_KEY)) {
-      this.load.image(GameScene.HUD_ICON_BACK_KEY, assetUrl('assets/icons/back.svg'));
+      this.load.image(GameScene.HUD_ICON_BACK_KEY, assetUrl('assets/icons/back-v3.svg'));
     }
     if (!this.textures.exists(GameScene.HUD_ICON_HINT_KEY)) {
       this.load.image(GameScene.HUD_ICON_HINT_KEY, assetUrl('assets/icons/game-hint.svg'));
@@ -518,6 +523,7 @@ export class GameScene extends Phaser.Scene {
     this.createUiLayer();
     this.updateMoveText();
     this.updateLevelText();
+    this.updateRotationTurnsText();
     this.refreshSettingsRows();
     this.syncAmbienceState();
 
@@ -551,6 +557,7 @@ export class GameScene extends Phaser.Scene {
   private handleMoveMade(): void {
     this.moveCount += 1;
     this.updateMoveText();
+    this.updateRotationTurnsText();
     this.syncUndoButtonState();
     this.syncHintButtonState();
   }
@@ -745,6 +752,7 @@ export class GameScene extends Phaser.Scene {
     this.successfulMatchCount = 0;
     this.rotationPending = false;
     this.rotationInProgress = false;
+    this.updateRotationTurnsText();
     this.hideStalemateOverlay();
     this.toggleSettingsMenu(false);
     this.syncUndoButtonState();
@@ -858,6 +866,7 @@ export class GameScene extends Phaser.Scene {
     if (this.successfulMatchCount % ROTATION_MATCH_INTERVAL === 0) {
       this.rotationPending = true;
     }
+    this.updateRotationTurnsText();
     this.syncUndoButtonState();
     this.syncHintButtonState();
     this.evaluateStalemate();
@@ -892,6 +901,7 @@ export class GameScene extends Phaser.Scene {
   private startRotationSequence(): void {
     this.rotationPending = false;
     this.rotationInProgress = true;
+    this.updateRotationTurnsText();
     this.input.enabled = false;
     this.syncUndoButtonState();
     this.syncHintButtonState();
@@ -902,6 +912,7 @@ export class GameScene extends Phaser.Scene {
       const quarterTurns = this.activeLevel.rotationStepDegrees === 90 ? 1 : 2;
       const started = this.board.rotateLayoutByQuarterTurns(quarterTurns, ROTATION_ANIM_DURATION, () => {
         this.rotationInProgress = false;
+        this.updateRotationTurnsText();
         this.input.enabled = !this.hintInProgress;
         this.syncUndoButtonState();
         this.syncHintButtonState();
@@ -911,6 +922,7 @@ export class GameScene extends Phaser.Scene {
       if (started) return;
 
       this.rotationInProgress = false;
+      this.updateRotationTurnsText();
       this.input.enabled = !this.hintInProgress;
       this.syncUndoButtonState();
       this.syncHintButtonState();
@@ -1119,6 +1131,7 @@ export class GameScene extends Phaser.Scene {
   private handleUndoApplied(): void {
     this.moveCount += UNDO_MOVE_PENALTY;
     this.updateMoveText();
+    this.updateRotationTurnsText();
     this.syncUndoButtonState();
     this.syncHintButtonState();
     this.evaluateStalemate();
@@ -1231,6 +1244,14 @@ export class GameScene extends Phaser.Scene {
     this.hudStatsBorder = this.add.rectangle(0, 0, 312, 102, this.theme.colors.ink700, 0)
       .setDepth(298)
       .setStrokeStyle(2, this.theme.colors.gold, 0.9);
+    this.hudStatsDivider = this.add.rectangle(0, 0, 2, 60, this.theme.colors.gold, 0.64)
+      .setDepth(299);
+    this.hudStatsDividerTopDot = this.add.circle(0, 0, 3, this.theme.colors.paperDeep, 0.92)
+      .setStrokeStyle(1, this.theme.colors.gold, 0.9)
+      .setDepth(299);
+    this.hudStatsDividerBottomDot = this.add.circle(0, 0, 3, this.theme.colors.paperDeep, 0.92)
+      .setStrokeStyle(1, this.theme.colors.gold, 0.9)
+      .setDepth(299);
 
     this.moveText = this.add.text(0, 0, '0', {
       fontFamily: this.theme.fonts.ui,
@@ -1242,6 +1263,24 @@ export class GameScene extends Phaser.Scene {
     }).setOrigin(0.5).setDepth(300);
 
     this.levelText = this.add.text(0, 0, 'MOVES', {
+      fontFamily: this.theme.fonts.ui,
+      fontSize: '18px',
+      fontStyle: 'bold',
+      color: this.theme.text.muted,
+      stroke: '#130d0c',
+      strokeThickness: 2,
+    }).setOrigin(0.5).setDepth(300);
+
+    this.rotationTurnsText = this.add.text(0, 0, `${ROTATION_MATCH_INTERVAL}`, {
+      fontFamily: this.theme.fonts.ui,
+      fontSize: '30px',
+      fontStyle: 'bold',
+      color: this.theme.text.light,
+      stroke: '#130d0c',
+      strokeThickness: 4,
+    }).setOrigin(0.5).setDepth(300);
+
+    this.rotationLabelText = this.add.text(0, 0, 'ROTATE', {
       fontFamily: this.theme.fonts.ui,
       fontSize: '18px',
       fontStyle: 'bold',
@@ -1888,6 +1927,19 @@ export class GameScene extends Phaser.Scene {
 
   private updateLevelText(): void {
     this.levelText.setText('MOVES');
+    this.rotationLabelText.setText('ROTATE');
+  }
+
+  private updateRotationTurnsText(): void {
+    const interval = Math.max(1, ROTATION_MATCH_INTERVAL);
+    if (this.rotationInProgress || this.rotationPending) {
+      this.rotationTurnsText.setText('0');
+      return;
+    }
+
+    const progress = this.successfulMatchCount % interval;
+    const turnsLeft = progress === 0 ? interval : interval - progress;
+    this.rotationTurnsText.setText(`${turnsLeft}`);
   }
 
   private layoutHudIconButton(button: HudIconButtonUI, x: number, y: number, diameter: number): void {
@@ -2044,6 +2096,15 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  private isEmbeddedFrame(): boolean {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.self !== window.top;
+    } catch {
+      return true;
+    }
+  }
+
   private layout(width: number, height: number): void {
     this.cameras.main.setViewport(0, 0, width, height);
     this.layoutBackground(width, height);
@@ -2057,13 +2118,20 @@ export class GameScene extends Phaser.Scene {
     const isCoarsePointer = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
     const isPortrait = cssHeight >= cssWidth;
     const isCompactWidth = cssWidth < 430;
+    const isEmbeddedFrame = this.isEmbeddedFrame();
     const safeAreaTopCssPx = cssPxToNumber(readCssVar('--safe-area-top', '0px'));
     const safeAreaBottomCssPx = cssPxToNumber(readCssVar('--safe-area-bottom', '0px'));
     const safeAreaTopInset = Math.ceil(safeAreaTopCssPx / zoom);
     const safeAreaBottomInset = Math.ceil(safeAreaBottomCssPx / zoom);
-    const platformTopSafePx = (isPhone || isCoarsePointer) ? 120 : 45;
+    const platformTopSafePx = (isPhone || isCoarsePointer)
+      ? (isEmbeddedFrame ? 120 : 68)
+      : 45;
     const platformBottomSafePx = (isPhone || isCoarsePointer)
-      ? (isPortrait ? 28 : 18)
+      ? (
+        isEmbeddedFrame
+          ? (isPortrait ? 28 : 18)
+          : (isPortrait ? 12 : 10)
+      )
       : 10;
     const uiScale = Phaser.Math.Clamp(
       Math.min(cssWidth / 1320, cssHeight / 880),
@@ -2094,28 +2162,40 @@ export class GameScene extends Phaser.Scene {
       ui(isPhone ? 24 : 28),
       ui(isPhone ? 44 : 50),
     );
-    const moveDisplayFont = Math.round(moveFont * 0.95);
-    this.moveText.setFontSize(`${moveDisplayFont}px`);
-    this.moveText.setStroke('#130d0c', Math.max(2, Math.round(moveDisplayFont * 0.12)));
+    const statValueFont = Math.round(moveFont * 1.1);
+    this.moveText.setFontSize(`${statValueFont}px`);
+    this.rotationTurnsText.setFontSize(`${statValueFont}px`);
+    const statValueStroke = Math.max(2, Math.round(statValueFont * 0.12));
+    this.moveText.setStroke('#130d0c', statValueStroke);
+    this.rotationTurnsText.setStroke('#130d0c', statValueStroke);
+
     const moveLabelFont = Phaser.Math.Clamp(
-      Math.round(moveFont * 0.66),
+      Math.round(moveFont * 0.52),
       ui(isPhone ? 14 : 15),
       ui(isPhone ? 26 : 28),
     );
     this.levelText.setVisible(true);
+    this.rotationLabelText.setVisible(true);
     this.levelText.setFontSize(`${moveLabelFont}px`);
+    this.rotationLabelText.setFontSize(`${moveLabelFont}px`);
     this.levelText.setStroke('#130d0c', Math.max(1, Math.round(moveLabelFont * 0.14)));
+    this.rotationLabelText.setStroke('#130d0c', Math.max(1, Math.round(moveLabelFont * 0.14)));
 
-    const threeDigitWidth = Math.round(moveFont * 2.2);
+    const valueColumnWidth = Math.max(
+      Math.round(statValueFont * 1.9),
+      ui(isPhone ? 62 : 74),
+    );
+    const statsColumnsGap = Math.max(ui(28), Math.round(valueColumnWidth * 0.44));
+    const statsSidePadding = Math.max(ui(14), Math.round(valueColumnWidth * 0.22));
     const statsWidth = Phaser.Math.Clamp(
-      threeDigitWidth + ui(isNarrow ? 24 : 34),
-      ui(isPhone ? 96 : 130),
-      ui(isPhone ? 142 : 220),
+      valueColumnWidth * 2 + statsColumnsGap + statsSidePadding * 2,
+      ui(isPhone ? 210 : 238),
+      ui(isPhone ? 332 : 420),
     );
     const statsHeight = Phaser.Math.Clamp(
-      Math.round(moveFont * 1.95),
-      ui(isPhone ? 74 : 72),
-      ui(isPhone ? 128 : 140),
+      Math.round(moveFont * 2.05),
+      ui(isPhone ? 82 : 80),
+      ui(isPhone ? 146 : 156),
     );
     const topInsetY = Math.max(platformTopSafeInset + ui(4), pad, ui(14));
     const topInsetX = Math.max(pad, ui(12));
@@ -2177,10 +2257,26 @@ export class GameScene extends Phaser.Scene {
     this.hudStatsBorder.setPosition(statsX, statsY);
     this.hudStatsBorder.setSize(statsWidth - ui(4), statsHeight - ui(4));
     this.hudStatsBorder.setDisplaySize(statsWidth - ui(4), statsHeight - ui(4));
-    const labelYOffset = Math.round(statsHeight * 0.23);
+    const dividerHeight = Math.max(ui(30), Math.round(statsHeight * 0.56));
+    const dividerY = statsY + Math.round(statsHeight * 0.04);
+    this.hudStatsDivider.setPosition(statsX, dividerY);
+    this.hudStatsDivider.setSize(Math.max(1, ui(2)), dividerHeight);
+    this.hudStatsDivider.setDisplaySize(Math.max(1, ui(2)), dividerHeight);
+    const dividerDotRadius = Math.max(2, Math.round(ui(3)));
+    const dividerDotOffset = Math.round(dividerHeight / 2 + Math.max(ui(4), Math.round(statsHeight * 0.03)));
+    this.hudStatsDividerTopDot.setPosition(statsX, dividerY - dividerDotOffset);
+    this.hudStatsDividerBottomDot.setPosition(statsX, dividerY + dividerDotOffset);
+    this.hudStatsDividerTopDot.setRadius(dividerDotRadius);
+    this.hudStatsDividerBottomDot.setRadius(dividerDotRadius);
+    const labelYOffset = Math.round(statsHeight * 0.22);
     const valueYOffset = Math.round(statsHeight * 0.14);
-    this.levelText.setPosition(statsX, statsY - labelYOffset);
-    this.moveText.setPosition(statsX, statsY + valueYOffset);
+    const valueColumnOffset = Math.round((valueColumnWidth + statsColumnsGap) / 2);
+    const leftColumnX = statsX - valueColumnOffset;
+    const rightColumnX = statsX + valueColumnOffset;
+    this.levelText.setPosition(leftColumnX, statsY - labelYOffset);
+    this.moveText.setPosition(leftColumnX, statsY + valueYOffset);
+    this.rotationLabelText.setPosition(rightColumnX, statsY - labelYOffset);
+    this.rotationTurnsText.setPosition(rightColumnX, statsY + valueYOffset);
     const compassGap = Math.max(ui(10), Math.round(topIconDiameter * 0.22));
     const compassX = Phaser.Math.Clamp(
       Math.round(statsX - statsWidth / 2 - compassGap),
@@ -2277,10 +2373,11 @@ export class GameScene extends Phaser.Scene {
 
     const minPlayfieldTop = topHudBottom + Math.max(ui(4), Math.round(topIconDiameter * 0.06));
     const maxPlayfieldBottom = bottomHudTop - Math.max(ui(4), Math.round(bottomIconDiameter * 0.06));
-    const minPlayfieldHeight = ui(isPhone ? 134 : 126);
+    const minPlayfieldHeight = ui(isPhone ? (isEmbeddedFrame ? 134 : 118) : 126);
 
-    let playfieldTop = symmetricBand;
-    let playfieldBottom = height - symmetricBand;
+    const useSymmetricBand = isEmbeddedFrame || (!isPhone && !isShortViewport);
+    let playfieldTop = useSymmetricBand ? symmetricBand : topUiBand;
+    let playfieldBottom = useSymmetricBand ? (height - symmetricBand) : (height - bottomUiBand);
 
     playfieldTop = Math.max(playfieldTop, minPlayfieldTop);
     playfieldBottom = Math.min(playfieldBottom, maxPlayfieldBottom);
