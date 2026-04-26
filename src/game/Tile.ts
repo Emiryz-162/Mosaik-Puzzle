@@ -235,6 +235,7 @@ export class Tile implements ITileData {
   get size(): number { return this.currentSize; }
   get width(): number { return this.currentFaceWidth; }
   get height(): number { return this.currentFaceHeight; }
+  get accessible(): boolean { return this.isAccessible; }
 
   setTotalLayers(totalLayers: number): void {
     this.totalLayers = Math.max(1, Math.round(totalLayers));
@@ -365,10 +366,12 @@ export class Tile implements ITileData {
     _showRightTopEdge: boolean = true,
     _showRightOuterEdge: boolean = true,
   ): void {
-    this.updateVisualState();
+    // Side-face/extrusion drawing is currently disabled in drawTemplateSideFaces().
+    // Keep this method as a no-op to avoid per-tile visual recomputation churn.
   }
 
   setAccessible(accessible: boolean): void {
+    if (this.isAccessible === accessible) return;
     this.isAccessible = accessible;
     this.updateVisualState();
     if (!accessible) this.border.setAlpha(0);
@@ -1022,7 +1025,7 @@ export class Tile implements ITileData {
     }
 
     if (this.isAccessible) {
-      this.setIconVisible(this.isSelected, false);
+      this.setIconVisible(true, false);
       this.setCoveredOverlayVisible(false, true);
       this.setWhiteBarrierVisible(false, false);
       return;

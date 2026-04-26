@@ -2,7 +2,11 @@
 import { DEFAULT_LEVEL_ID, getDefaultLevel, getLevelById, listLevels } from '../levels/catalog';
 import { MAIN_MENU_BACKGROUND_FILENAME } from '../config';
 import type { LevelDefinition } from '../levels/types';
-import { getAllLevelProgress, type LevelProgress } from '../progress/levelProgress';
+import {
+  computeSequentialUnlockedLevelCount,
+  getAllLevelProgress,
+  type LevelProgress,
+} from '../progress/levelProgress';
 import {
   APP_SETTING_ITEMS,
   DEFAULT_APP_SETTINGS,
@@ -11,6 +15,7 @@ import {
   type AppSettingKey,
   type AppSettings,
 } from '../settings/appSettings';
+import { assetUrl } from '../platform/assetUrl';
 
 type MainMenuStartData = {
   levelId?: string;
@@ -46,6 +51,7 @@ type LevelListRowUI = {
   completionDot: Phaser.GameObjects.Arc;
   completionMark: Phaser.GameObjects.Text;
   completed: boolean;
+  locked: boolean;
 };
 
 type SettingsRowUI = {
@@ -141,6 +147,26 @@ const buildMenuTheme = (): MenuTheme => {
   };
 };
 
+const MENU_AMBIENCE_ASSETS = [
+  {
+    key: 'menu_ambience_nature_loop',
+    path: 'assets/audio/ambience/nature/nature_ambient.wav',
+    volume: 0.28,
+  },
+  {
+    key: 'menu_ambience_traditional_loop',
+    path: 'assets/audio/ambience/traditional/traditional_ambient.wav',
+    volume: 0.27,
+  },
+  {
+    key: 'menu_ambience_masks_loop',
+    path: 'assets/audio/ambience/masks/mask-ambient.wav',
+    volume: 0.27,
+  },
+] as const;
+
+type MenuAmbienceAsset = (typeof MENU_AMBIENCE_ASSETS)[number];
+
 export class MainMenuScene extends Phaser.Scene {
   private static readonly MENU_BACKGROUND_KEY = 'main_menu_background';
   private static readonly SETTINGS_CLOSE_ICON_KEY = 'main_menu_settings_close_icon';
@@ -148,6 +174,7 @@ export class MainMenuScene extends Phaser.Scene {
   private theme!: MenuTheme;
   private levels: LevelDefinition[] = [];
   private selectedLevelIndex: number = 0;
+  private unlockedThroughLevel: number = 1;
   private progressByLevelId: Record<string, LevelProgress> = {};
   private menuSettings: AppSettings = { ...DEFAULT_APP_SETTINGS };
 
@@ -214,6 +241,10 @@ export class MainMenuScene extends Phaser.Scene {
   private settingsCloseButtonIcon!: Phaser.GameObjects.Image;
   private settingsRows: SettingsRowUI[] = [];
   private settingsPanelOpen: boolean = false;
+  private menuAmbienceAsset: MenuAmbienceAsset = MENU_AMBIENCE_ASSETS[0];
+  private menuAmbienceSound?: Phaser.Sound.BaseSound;
+  private menuAmbienceSoundKey?: string;
+  private pendingMenuAmbienceLoadKey?: string;
 
   constructor() {
     super({ key: 'MainMenuScene' });
@@ -223,11 +254,11 @@ export class MainMenuScene extends Phaser.Scene {
     if (!this.textures.exists(MainMenuScene.MENU_BACKGROUND_KEY)) {
       this.load.image(
         MainMenuScene.MENU_BACKGROUND_KEY,
-        `assets/backgrounds/${MAIN_MENU_BACKGROUND_FILENAME}`,
+        assetUrl(`assets/backgrounds/${MAIN_MENU_BACKGROUND_FILENAME}`),
       );
     }
     if (!this.textures.exists(MainMenuScene.SETTINGS_CLOSE_ICON_KEY)) {
-      this.load.image(MainMenuScene.SETTINGS_CLOSE_ICON_KEY, 'assets/icons/close.svg');
+      this.load.image(MainMenuScene.SETTINGS_CLOSE_ICON_KEY, assetUrl('assets/icons/close.svg'));
     }
   }
 
@@ -263,6 +294,7 @@ export class MainMenuScene extends Phaser.Scene {
 
     this.progressByLevelId = getAllLevelProgress();
     this.menuSettings = readAppSettings();
+    this.menuAmbienceAsset = this.pickRandomMenuAmbienceAsset();
 
     this.createBackdropLayer();
     this.createLogoLayer();
@@ -282,6 +314,7 @@ export class MainMenuScene extends Phaser.Scene {
     this.layout(width, height);
     this.scale.on(Phaser.Scale.Events.RESIZE, this.handleResize, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.handleShutdown, this);
+    this.syncMenuAmbienceState();
 
     this.playAmbientMotion();
   }
@@ -506,6 +539,7 @@ export class MainMenuScene extends Phaser.Scene {
         completionDot,
         completionMark,
         completed: false,
+        locked: false,
       };
 
       this.levelListRows.push(row);
@@ -857,9 +891,75 @@ export class MainMenuScene extends Phaser.Scene {
     persistAppSettings(this.menuSettings);
     this.refreshSettingsRows(true, key);
 
+    if (key === 'music') {
+      this.syncMenuAmbienceState();
+    }
+
     if (key === 'zenParticles' || key === 'cinematicMotion') {
       this.playAmbientMotion();
     }
+  }
+
+  private pickRandomMenuAmbienceAsset(): MenuAmbienceAsset {
+    const randomIndex = Phaser.Math.Between(0, MENU_AMBIENCE_ASSETS.length - 1);
+    return MENU_AMBIENCE_ASSETS[randomIndex];
+  }
+
+  private syncMenuAmbienceState(): void {
+    if (!this.menuSettings.music) {
+      this.pendingMenuAmbienceLoadKey = undefined;
+      this.stopMenuAmbience();
+      return;
+    }
+
+    const ambienceAsset = this.menuAmbienceAsset;
+    if (!this.cache.audio.exists(ambienceAsset.key)) {
+      if (this.pendingMenuAmbienceLoadKey === ambienceAsset.key) {
+        return;
+      }
+
+      this.pendingMenuAmbienceLoadKey = ambienceAsset.key;
+      this.load.audio(ambienceAsset.key, assetUrl(ambienceAsset.path));
+      this.load.once(Phaser.Loader.Events.COMPLETE, () => {
+        if (this.pendingMenuAmbienceLoadKey === ambienceAsset.key) {
+          this.pendingMenuAmbienceLoadKey = undefined;
+        }
+        this.syncMenuAmbienceState();
+      });
+      if (!this.load.isLoading()) {
+        this.load.start();
+      }
+      return;
+    }
+    this.pendingMenuAmbienceLoadKey = undefined;
+
+    if (this.menuAmbienceSound && this.menuAmbienceSoundKey === ambienceAsset.key) {
+      if (!this.menuAmbienceSound.isPlaying) {
+        this.menuAmbienceSound.play({ loop: true, volume: ambienceAsset.volume });
+      }
+      return;
+    }
+
+    this.stopMenuAmbience();
+    const ambienceSound = this.sound.add(ambienceAsset.key, {
+      loop: true,
+      volume: ambienceAsset.volume,
+    });
+    ambienceSound.play();
+    this.menuAmbienceSound = ambienceSound;
+    this.menuAmbienceSoundKey = ambienceAsset.key;
+  }
+
+  private stopMenuAmbience(): void {
+    if (!this.menuAmbienceSound) {
+      this.menuAmbienceSoundKey = undefined;
+      return;
+    }
+
+    this.menuAmbienceSound.stop();
+    this.menuAmbienceSound.destroy();
+    this.menuAmbienceSound = undefined;
+    this.menuAmbienceSoundKey = undefined;
   }
 
   private applyLogoMotion(phase: number): void {
@@ -971,6 +1071,8 @@ export class MainMenuScene extends Phaser.Scene {
       this.settingsOverlay,
       this.settingsPanel,
     ]);
+    this.pendingMenuAmbienceLoadKey = undefined;
+    this.stopMenuAmbience();
   }
 
   private handleLevelRowPressed(levelIndex: number): void {
@@ -1027,6 +1129,7 @@ export class MainMenuScene extends Phaser.Scene {
 
   private selectLevel(levelIndex: number): void {
     if (levelIndex < 0 || levelIndex >= this.levels.length) return;
+    if (this.isLevelLocked(levelIndex)) return;
     this.selectedLevelIndex = levelIndex;
     this.updateLevelTexts();
   }
@@ -1034,11 +1137,19 @@ export class MainMenuScene extends Phaser.Scene {
   private startSelectedLevel(): void {
     const level = this.levels[this.selectedLevelIndex];
     if (!level) return;
+    if (this.isLevelLocked(this.selectedLevelIndex)) return;
     this.scene.start('GameScene', { levelId: level.id });
   }
 
   private updateLevelTexts(): void {
     this.progressByLevelId = getAllLevelProgress();
+    this.unlockedThroughLevel = computeSequentialUnlockedLevelCount(
+      this.levels.map(level => level.id),
+      this.progressByLevelId,
+    );
+    if (this.selectedLevelIndex + 1 > this.unlockedThroughLevel) {
+      this.selectedLevelIndex = Math.max(0, this.unlockedThroughLevel - 1);
+    }
     this.updateSelectedLevelText();
     this.refreshLevelListRows();
     if (this.levelPanelOpen) {
@@ -1060,13 +1171,19 @@ export class MainMenuScene extends Phaser.Scene {
 
       const progress = this.progressByLevelId[level.id];
       const isSelected = row.levelIndex === this.selectedLevelIndex;
+      const isLocked = this.isLevelLocked(row.levelIndex);
       row.completed = progress?.completed === true;
+      row.locked = isLocked;
       row.numberText.setText(String(row.levelIndex + 1).padStart(2, '0'));
 
-      if (isSelected) {
+      if (isSelected && !isLocked) {
         row.bg.setFillStyle(this.theme.colors.vermillion, 0.96);
         row.bg.setStrokeStyle(3, this.theme.colors.gold, 1);
         row.numberText.setColor(this.theme.text.light);
+      } else if (isLocked) {
+        row.bg.setFillStyle(this.theme.colors.ink900, 0.84);
+        row.bg.setStrokeStyle(2, this.theme.colors.ink700, 0.76);
+        row.numberText.setColor(this.theme.text.muted);
       } else {
         row.bg.setFillStyle(this.theme.colors.paperDeep, progress?.completed ? 0.98 : 0.9);
         row.bg.setStrokeStyle(
@@ -1079,11 +1196,23 @@ export class MainMenuScene extends Phaser.Scene {
 
       row.completionDot.setFillStyle(
         row.completed ? this.theme.colors.jade : this.theme.colors.ink700,
-        row.completed ? 0.94 : 0.34,
+        row.completed ? 0.94 : isLocked ? 0.2 : 0.34,
       );
-      row.completionMark.setVisible(row.completed);
+      row.completionMark.setVisible(row.completed && !isLocked);
+
+      if (isLocked) {
+        row.bg.disableInteractive();
+        row.numberText.disableInteractive();
+      } else {
+        row.bg.setInteractive({ useHandCursor: true });
+        row.numberText.setInteractive({ useHandCursor: true });
+      }
     }
     this.refreshLevelListVisibility();
+  }
+
+  private isLevelLocked(levelIndex: number): boolean {
+    return levelIndex + 1 > this.unlockedThroughLevel;
   }
 
   private toggleLevelPanel(forceOpen?: boolean): void {
@@ -1335,7 +1464,7 @@ export class MainMenuScene extends Phaser.Scene {
     row.bg.setVisible(visible);
     row.numberText.setVisible(visible);
     row.completionDot.setVisible(visible);
-    row.completionMark.setVisible(visible && row.completed);
+    row.completionMark.setVisible(visible && row.completed && !row.locked);
   }
 
   private getUiScale(): number {

@@ -33,6 +33,28 @@ export function getAllLevelProgress(): StoredProgressRecord {
   return readProgressRecord();
 }
 
+export function computeSequentialUnlockedLevelCount(
+  orderedLevelIds: readonly string[],
+  progressRecord?: Record<string, LevelProgress>,
+): number {
+  if (orderedLevelIds.length === 0) {
+    return 0;
+  }
+
+  const progress = progressRecord ?? readProgressRecord();
+  let unlockedCount = 1;
+
+  for (let index = 0; index < orderedLevelIds.length; index++) {
+    const levelId = orderedLevelIds[index];
+    if (progress[levelId]?.completed !== true) {
+      break;
+    }
+    unlockedCount = index + 2;
+  }
+
+  return Math.min(orderedLevelIds.length, Math.max(1, unlockedCount));
+}
+
 function readProgressRecord(): StoredProgressRecord {
   const storage = getStorage();
   if (!storage) {

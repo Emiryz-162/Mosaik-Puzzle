@@ -192,8 +192,7 @@ export class Board {
         if (tile.isRemoved) continue;
         if (ignoredTileIds.has(tile.id)) continue;
 
-        const accessibleNow = this.isTileAccessible(tile);
-        if (accessibleNow) continue;
+        if (tile.accessible) continue;
 
         const accessibleAfterMatch = this.isTileAccessible(tile, ignoredTileIds);
         if (accessibleAfterMatch) {
@@ -249,15 +248,17 @@ export class Board {
   getAccessibleMatchingPair(): [Tile, Tile] | undefined {
     const firstByType = new Map<string, Tile>();
 
-    for (const tile of this.getActiveTiles()) {
-      if (!this.isTileAccessible(tile)) continue;
+    for (const layer of this.tiles) {
+      for (const tile of layer) {
+        if (tile.isRemoved || !tile.accessible) continue;
 
-      const first = firstByType.get(tile.type);
-      if (first) {
-        return [first, tile];
+        const first = firstByType.get(tile.type);
+        if (first) {
+          return [first, tile];
+        }
+
+        firstByType.set(tile.type, tile);
       }
-
-      firstByType.set(tile.type, tile);
     }
 
     return undefined;
@@ -274,7 +275,7 @@ export class Board {
       return undefined;
     }
 
-    const accessibleTiles = activeTiles.filter(tile => this.isTileAccessible(tile));
+    const accessibleTiles = activeTiles.filter(tile => tile.accessible);
     if (accessibleTiles.length === 0) {
       return undefined;
     }
@@ -685,6 +686,13 @@ export class Board {
   }
 
   private refreshExtrusionVisibility(): void {
+    // Tile extrusion drawing is disabled in Tile.drawTemplateSideFaces().
+    // Keep scans off unless explicitly enabled for visual debugging.
+    const debugExtrusionVisibility =
+      typeof window !== 'undefined' &&
+      ((window as unknown as { __MOSAIC_EXTRUSION_DEBUG__?: boolean }).__MOSAIC_EXTRUSION_DEBUG__ === true);
+    if (!debugExtrusionVisibility) return;
+
     const { rightOffsetX, rightOffsetY, bottomOffsetX, bottomOffsetY } = this.getScreenDirectionOffsets();
 
     for (let layerIndex = 0; layerIndex < this.tiles.length; layerIndex++) {

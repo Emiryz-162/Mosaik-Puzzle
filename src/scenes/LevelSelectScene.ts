@@ -2,7 +2,12 @@ import * as Phaser from 'phaser';
 import { MAIN_MENU_BACKGROUND_FILENAME } from '../config';
 import { DEFAULT_LEVEL_ID, getLevelById, listLevels } from '../levels/catalog';
 import type { LevelDefinition } from '../levels/types';
-import { getAllLevelProgress, type LevelProgress } from '../progress/levelProgress';
+import {
+  computeSequentialUnlockedLevelCount,
+  getAllLevelProgress,
+  type LevelProgress,
+} from '../progress/levelProgress';
+import { assetUrl } from '../platform/assetUrl';
 
 type LevelSelectStartData = {
   levelId?: string;
@@ -89,7 +94,7 @@ export class LevelSelectScene extends Phaser.Scene {
     if (!this.textures.exists(LevelSelectScene.BACKGROUND_KEY)) {
       this.load.image(
         LevelSelectScene.BACKGROUND_KEY,
-        `assets/backgrounds/${MAIN_MENU_BACKGROUND_FILENAME}`,
+        assetUrl(`assets/backgrounds/${MAIN_MENU_BACKGROUND_FILENAME}`),
       );
     }
   }
@@ -210,6 +215,9 @@ export class LevelSelectScene extends Phaser.Scene {
   private renderSections(): void {
     this.syncLevelButtons();
     this.unlockedThroughLevel = this.computeUnlockedThroughLevel();
+    if (this.selectedLevelIndex + 1 > this.unlockedThroughLevel) {
+      this.selectedLevelIndex = Math.max(0, this.unlockedThroughLevel - 1);
+    }
 
     for (let i = 0; i < this.levelButtons.length; i++) {
       const button = this.levelButtons[i];
@@ -254,7 +262,10 @@ export class LevelSelectScene extends Phaser.Scene {
   }
 
   private computeUnlockedThroughLevel(): number {
-    return this.levels.length;
+    return computeSequentialUnlockedLevelCount(
+      this.levels.map(level => level.id),
+      this.progressByLevelId,
+    );
   }
 
   private layoutBackground(width: number, height: number): void {
@@ -314,6 +325,9 @@ export class LevelSelectScene extends Phaser.Scene {
   private startSelectedLevel(): void {
     const level = this.levels[this.selectedLevelIndex];
     if (!level) {
+      return;
+    }
+    if (this.selectedLevelIndex + 1 > this.unlockedThroughLevel) {
       return;
     }
     this.transitionTo('GameScene', { levelId: level.id });

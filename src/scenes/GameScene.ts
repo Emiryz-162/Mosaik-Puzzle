@@ -16,7 +16,11 @@ import {
 import { GameState } from '../types';
 import { DEFAULT_LEVEL_ID, listLevels } from '../levels/catalog';
 import type { LevelDefinition } from '../levels/types';
-import { recordLevelCompletion } from '../progress/levelProgress';
+import {
+  computeSequentialUnlockedLevelCount,
+  getAllLevelProgress,
+  recordLevelCompletion,
+} from '../progress/levelProgress';
 import {
   APP_SETTING_ITEMS,
   DEFAULT_APP_SETTINGS,
@@ -25,6 +29,7 @@ import {
   type AppSettingKey,
   type AppSettings,
 } from '../settings/appSettings';
+import { assetUrl } from '../platform/assetUrl';
 
 type SettingsRowUI = {
   key: AppSettingKey;
@@ -56,6 +61,15 @@ type HudIconButtonUI = {
 type ActionButtonUI = {
   bg: Phaser.GameObjects.Rectangle;
   text: Phaser.GameObjects.Text;
+};
+
+type HudIconContentMetrics = {
+  frameWidth: number;
+  frameHeight: number;
+  contentWidth: number;
+  contentHeight: number;
+  centerOffsetX: number;
+  centerOffsetY: number;
 };
 
 type GameTheme = {
@@ -124,6 +138,7 @@ const AMBIENCE_ASSETS: Record<ThemeFolder, { key: string; path: string; volume: 
 
 const GAMEPLAY_PULSE_DEPTH = 460;
 const GAMEPLAY_VFX_DEPTH = 470;
+const HUD_ICON_ALPHA_BOUNDS_THRESHOLD = 8;
 
 const readCssVar = (name: string, fallback: string): string => {
   if (typeof window === 'undefined') return fallback;
@@ -190,6 +205,7 @@ export class GameScene extends Phaser.Scene {
   private static readonly HUD_ICON_UNDO_KEY = 'game_hud_undo_icon';
   private static readonly HUD_ICON_SETTINGS_KEY = 'game_hud_settings_icon';
   private static readonly SETTINGS_CLOSE_ICON_KEY = 'game_settings_close_icon';
+  private static readonly HUD_ICON_CONTENT_METRICS_CACHE = new Map<string, HudIconContentMetrics>();
 
   private theme!: GameTheme;
   private board!: Board;
@@ -269,7 +285,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   init(data?: GameSceneStartData): void {
-    this.preloadLevelId = data?.levelId ?? DEFAULT_LEVEL_ID;
+    this.preloadLevelId = this.resolvePlayableLevelId(data?.levelId ?? DEFAULT_LEVEL_ID);
   }
 
   preload(): void {
@@ -286,33 +302,33 @@ export class GameScene extends Phaser.Scene {
       if (this.textures.exists(type)) {
         this.textures.remove(type);
       }
-      this.load.image(type, `assets/tiles/${theme.folder}/${themeTextureName}.png`);
+      this.load.image(type, assetUrl(`assets/tiles/${theme.folder}/${themeTextureName}.png`));
     }
 
     if (!this.textures.exists(this.preloadThemeBackgroundKey)) {
       this.load.image(
         this.preloadThemeBackgroundKey,
-        `assets/backgrounds/${theme.backgroundFilename}`,
+        assetUrl(`assets/backgrounds/${theme.backgroundFilename}`),
       );
     }
     if (!this.textures.exists(TILE_BASE_TEXTURE_KEY)) {
-      this.load.image(TILE_BASE_TEXTURE_KEY, 'assets/tiles/tile.png');
+      this.load.image(TILE_BASE_TEXTURE_KEY, assetUrl('assets/tiles/tile.png'));
     }
 
     if (!this.textures.exists(GameScene.HUD_ICON_BACK_KEY)) {
-      this.load.image(GameScene.HUD_ICON_BACK_KEY, 'assets/icons/back.svg');
+      this.load.image(GameScene.HUD_ICON_BACK_KEY, assetUrl('assets/icons/back.svg'));
     }
     if (!this.textures.exists(GameScene.HUD_ICON_HINT_KEY)) {
-      this.load.image(GameScene.HUD_ICON_HINT_KEY, 'assets/icons/game-hint.svg');
+      this.load.image(GameScene.HUD_ICON_HINT_KEY, assetUrl('assets/icons/game-hint.svg'));
     }
     if (!this.textures.exists(GameScene.HUD_ICON_UNDO_KEY)) {
-      this.load.image(GameScene.HUD_ICON_UNDO_KEY, 'assets/icons/game_undo.svg');
+      this.load.image(GameScene.HUD_ICON_UNDO_KEY, assetUrl('assets/icons/game_undo.svg'));
     }
     if (!this.textures.exists(GameScene.HUD_ICON_SETTINGS_KEY)) {
-      this.load.image(GameScene.HUD_ICON_SETTINGS_KEY, 'assets/icons/settings.svg');
+      this.load.image(GameScene.HUD_ICON_SETTINGS_KEY, assetUrl('assets/icons/settings.svg'));
     }
     if (!this.textures.exists(GameScene.SETTINGS_CLOSE_ICON_KEY)) {
-      this.load.image(GameScene.SETTINGS_CLOSE_ICON_KEY, 'assets/icons/close.svg');
+      this.load.image(GameScene.SETTINGS_CLOSE_ICON_KEY, assetUrl('assets/icons/close.svg'));
     }
 
     this.preloadSfxAssets();
@@ -321,7 +337,7 @@ export class GameScene extends Phaser.Scene {
   private preloadSfxAssets(): void {
     for (const asset of Object.values(SFX_ASSETS)) {
       if (!this.cache.audio.exists(asset.key)) {
-        this.load.audio(asset.key, asset.path);
+        this.load.audio(asset.key, assetUrl(asset.path));
       }
     }
   }
@@ -389,7 +405,7 @@ export class GameScene extends Phaser.Scene {
       }
 
       this.pendingAmbienceLoadKey = ambienceAsset.key;
-      this.load.audio(ambienceAsset.key, ambienceAsset.path);
+      this.load.audio(ambienceAsset.key, assetUrl(ambienceAsset.path));
       this.load.once(Phaser.Loader.Events.COMPLETE, () => {
         if (this.pendingAmbienceLoadKey === ambienceAsset.key) {
           this.pendingAmbienceLoadKey = undefined;
@@ -448,6 +464,24 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  private resolvePlayableLevelId(requestedLevelId: string): string {
+    const levels = listLevels();
+    if (levels.length === 0) {
+      return requestedLevelId;
+    }
+
+    const requestedIndex = levels.findIndex(level => level.id === requestedLevelId);
+    const normalizedRequestedIndex = requestedIndex >= 0 ? requestedIndex : 0;
+    const progressByLevelId = getAllLevelProgress();
+    const unlockedThroughLevel = computeSequentialUnlockedLevelCount(
+      levels.map(level => level.id),
+      progressByLevelId,
+    );
+    const maxUnlockedIndex = Math.max(0, unlockedThroughLevel - 1);
+    const playableLevelIndex = Math.min(normalizedRequestedIndex, maxUnlockedIndex);
+    return levels[playableLevelIndex]?.id ?? levels[0].id;
+  }
+
   create(data?: GameSceneStartData): void {
     (window as any).gameScene = this;
     this.cameras.main.roundPixels = true;
@@ -466,8 +500,10 @@ export class GameScene extends Phaser.Scene {
     if (this.availableLevels.length === 0) {
       throw new Error('No levels available in level catalog.');
     }
-    const requestedLevelId = data?.levelId ?? DEFAULT_LEVEL_ID;
-    const requestedLevelIndex = this.availableLevels.findIndex(level => level.id === requestedLevelId);
+    const requestedLevelId = data?.levelId ?? this.preloadLevelId ?? DEFAULT_LEVEL_ID;
+    const playableLevelId = this.resolvePlayableLevelId(requestedLevelId);
+    this.preloadLevelId = playableLevelId;
+    const requestedLevelIndex = this.availableLevels.findIndex(level => level.id === playableLevelId);
     this.activeLevelIndex = requestedLevelIndex >= 0 ? requestedLevelIndex : 0;
     this.activeLevel = this.availableLevels[this.activeLevelIndex];
     this.activeThemeFolder = TILE_THEME_SEQUENCE[this.activeLevelIndex % TILE_THEME_SEQUENCE.length].folder;
@@ -1859,20 +1895,153 @@ export class GameScene extends Phaser.Scene {
     const bgRadius = Math.max(11, radius - Math.max(1, Math.round(diameter * 0.08)));
     const ringRadius = bgRadius + 1;
     const iconSize = button.frameless
-      ? Math.max(20, Math.round(diameter * 0.82))
-      : Math.max(14, Math.round(bgRadius * 1.2));
+      ? Math.max(20, Math.round(diameter * 0.84))
+      : Math.max(16, Math.round(bgRadius * 1.36));
     button.bg.setPosition(x, y);
     button.bg.setRadius(bgRadius);
     button.ring.setPosition(x, y);
     button.ring.setRadius(ringRadius);
-    button.icon.setPosition(x, y);
-    const iconFrame = button.icon.frame;
-    const sourceWidth = Math.max(1, iconFrame.realWidth || iconFrame.width);
-    const sourceHeight = Math.max(1, iconFrame.realHeight || iconFrame.height);
-    const iconScale = iconSize / Math.max(sourceWidth, sourceHeight);
-    button.icon.setScale(iconScale);
+    this.fitHudIconToButton(button.icon, x, y, iconSize);
     button.hitZone.setPosition(x, y);
     button.hitZone.setSize(Math.max(42, diameter + 12), Math.max(42, diameter + 12));
+  }
+
+  private fitHudIconToButton(
+    icon: Phaser.GameObjects.Image,
+    centerX: number,
+    centerY: number,
+    targetIconSize: number,
+  ): void {
+    const frame = icon.frame;
+    const frameWidth = Math.max(1, Math.round(frame.realWidth || frame.width || 1));
+    const frameHeight = Math.max(1, Math.round(frame.realHeight || frame.height || 1));
+    const metrics = this.resolveHudIconContentMetrics(icon.texture.key, frame, frameWidth, frameHeight);
+    const fitScale = Math.min(
+      targetIconSize / metrics.contentWidth,
+      targetIconSize / metrics.contentHeight,
+    );
+    const displayWidth = Math.max(8, Math.round(metrics.frameWidth * fitScale));
+    const displayHeight = Math.max(8, Math.round(metrics.frameHeight * fitScale));
+    icon.setDisplaySize(displayWidth, displayHeight);
+
+    const scaleX = displayWidth / metrics.frameWidth;
+    const scaleY = displayHeight / metrics.frameHeight;
+    icon.setPosition(
+      centerX + metrics.centerOffsetX * scaleX,
+      centerY + metrics.centerOffsetY * scaleY,
+    );
+  }
+
+  private resolveHudIconContentMetrics(
+    textureKey: string,
+    frame: Phaser.Textures.Frame,
+    frameWidth: number,
+    frameHeight: number,
+  ): HudIconContentMetrics {
+    const texture = this.textures.get(textureKey);
+    const fallback: HudIconContentMetrics = {
+      frameWidth,
+      frameHeight,
+      contentWidth: frameWidth,
+      contentHeight: frameHeight,
+      centerOffsetX: 0,
+      centerOffsetY: 0,
+    };
+    if (!texture) {
+      return fallback;
+    }
+
+    const sourceImage = texture.getSourceImage() as
+      | HTMLImageElement
+      | HTMLCanvasElement
+      | ImageBitmap
+      | undefined;
+    const sourceId =
+      (sourceImage as { currentSrc?: string; src?: string } | undefined)?.currentSrc ??
+      (sourceImage as { src?: string } | undefined)?.src ??
+      `${frameWidth}x${frameHeight}`;
+    const cacheKey = `${textureKey}|${frame.name}|${sourceId}|${frameWidth}x${frameHeight}`;
+    const cached = GameScene.HUD_ICON_CONTENT_METRICS_CACHE.get(cacheKey);
+    if (cached) {
+      return cached;
+    }
+
+    if (!sourceImage || typeof document === 'undefined') {
+      GameScene.HUD_ICON_CONTENT_METRICS_CACHE.set(cacheKey, fallback);
+      return fallback;
+    }
+
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = frameWidth;
+      canvas.height = frameHeight;
+      const context = canvas.getContext('2d', { willReadFrequently: true });
+      if (!context) {
+        GameScene.HUD_ICON_CONTENT_METRICS_CACHE.set(cacheKey, fallback);
+        return fallback;
+      }
+
+      const cutX = Math.max(0, Math.floor((frame as unknown as { cutX?: number }).cutX ?? 0));
+      const cutY = Math.max(0, Math.floor((frame as unknown as { cutY?: number }).cutY ?? 0));
+      context.clearRect(0, 0, frameWidth, frameHeight);
+      context.drawImage(
+        sourceImage,
+        cutX,
+        cutY,
+        frameWidth,
+        frameHeight,
+        0,
+        0,
+        frameWidth,
+        frameHeight,
+      );
+
+      const imageData = context.getImageData(0, 0, frameWidth, frameHeight).data;
+      let minX = frameWidth;
+      let minY = frameHeight;
+      let maxX = -1;
+      let maxY = -1;
+
+      for (let y = 0; y < frameHeight; y++) {
+        for (let x = 0; x < frameWidth; x++) {
+          const alpha = imageData[(y * frameWidth + x) * 4 + 3];
+          if (alpha <= HUD_ICON_ALPHA_BOUNDS_THRESHOLD) {
+            continue;
+          }
+
+          if (x < minX) minX = x;
+          if (y < minY) minY = y;
+          if (x > maxX) maxX = x;
+          if (y > maxY) maxY = y;
+        }
+      }
+
+      if (maxX < minX || maxY < minY) {
+        GameScene.HUD_ICON_CONTENT_METRICS_CACHE.set(cacheKey, fallback);
+        return fallback;
+      }
+
+      const contentWidth = Math.max(1, maxX - minX + 1);
+      const contentHeight = Math.max(1, maxY - minY + 1);
+      const contentCenterX = (minX + maxX + 1) / 2;
+      const contentCenterY = (minY + maxY + 1) / 2;
+      const frameCenterX = frameWidth / 2;
+      const frameCenterY = frameHeight / 2;
+
+      const metrics: HudIconContentMetrics = {
+        frameWidth,
+        frameHeight,
+        contentWidth,
+        contentHeight,
+        centerOffsetX: frameCenterX - contentCenterX,
+        centerOffsetY: frameCenterY - contentCenterY,
+      };
+      GameScene.HUD_ICON_CONTENT_METRICS_CACHE.set(cacheKey, metrics);
+      return metrics;
+    } catch {
+      GameScene.HUD_ICON_CONTENT_METRICS_CACHE.set(cacheKey, fallback);
+      return fallback;
+    }
   }
 
   private layout(width: number, height: number): void {

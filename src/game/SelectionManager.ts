@@ -19,7 +19,7 @@ export class SelectionManager {
 
   onTileClick(tile: Tile): void {
     if (this.state !== GameState.IDLE && this.state !== GameState.SELECTING) return;
-    if (!this.board.isTileAccessible(tile)) return;
+    if (!tile.accessible) return;
     if (this.selected.includes(tile)) return;
 
     tile.setSelected(true);
