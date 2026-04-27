@@ -2105,6 +2105,20 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  private hasPlatformBridge(): boolean {
+    if (typeof window === 'undefined') return false;
+    const hostWindow = window as unknown as {
+      submitScore?: unknown;
+      triggerHaptic?: unknown;
+      shareRoomCode?: unknown;
+    };
+    return (
+      typeof hostWindow.submitScore === 'function' ||
+      typeof hostWindow.triggerHaptic === 'function' ||
+      typeof hostWindow.shareRoomCode === 'function'
+    );
+  }
+
   private layout(width: number, height: number): void {
     this.cameras.main.setViewport(0, 0, width, height);
     this.layoutBackground(width, height);
@@ -2119,16 +2133,18 @@ export class GameScene extends Phaser.Scene {
     const isPortrait = cssHeight >= cssWidth;
     const isCompactWidth = cssWidth < 430;
     const isEmbeddedFrame = this.isEmbeddedFrame();
+    const isPlatformBridgeActive = this.hasPlatformBridge();
+    const shouldUsePlatformSafeTop = isEmbeddedFrame || isPlatformBridgeActive;
     const safeAreaTopCssPx = cssPxToNumber(readCssVar('--safe-area-top', '0px'));
     const safeAreaBottomCssPx = cssPxToNumber(readCssVar('--safe-area-bottom', '0px'));
     const safeAreaTopInset = Math.ceil(safeAreaTopCssPx / zoom);
     const safeAreaBottomInset = Math.ceil(safeAreaBottomCssPx / zoom);
     const platformTopSafePx = (isPhone || isCoarsePointer)
-      ? (isEmbeddedFrame ? 120 : 68)
+      ? (shouldUsePlatformSafeTop ? 120 : 68)
       : 45;
     const platformBottomSafePx = (isPhone || isCoarsePointer)
       ? (
-        isEmbeddedFrame
+        shouldUsePlatformSafeTop
           ? (isPortrait ? 28 : 18)
           : (isPortrait ? 12 : 10)
       )
@@ -2352,7 +2368,6 @@ export class GameScene extends Phaser.Scene {
     }
 
     this.layoutHudIconButton(this.backButton, backX, topY, topIconDiameter);
-    this.backButton.icon.setX(backX - Math.max(1, Math.round(topIconDiameter * 0.04)));
     this.layoutHudIconButton(this.settingsButton, settingsX, topY, topIconDiameter);
     this.layoutHudIconButton(this.hintButton, hintX, hintY, bottomIconDiameter);
     this.layoutHudIconButton(this.undoButton, undoX, undoY, bottomIconDiameter);
