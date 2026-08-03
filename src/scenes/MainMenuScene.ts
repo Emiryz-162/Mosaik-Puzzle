@@ -66,6 +66,15 @@ type SettingsRowUI = {
   toggleRightX: number;
 };
 
+type IconContentMetrics = {
+  frameWidth: number;
+  frameHeight: number;
+  contentWidth: number;
+  contentHeight: number;
+  centerOffsetX: number;
+  centerOffsetY: number;
+};
+
 type MenuTheme = {
   fonts: {
     display: string;
@@ -166,10 +175,12 @@ const MENU_AMBIENCE_ASSETS = [
 ] as const;
 
 type MenuAmbienceAsset = (typeof MENU_AMBIENCE_ASSETS)[number];
+const SETTINGS_ICON_ALPHA_BOUNDS_THRESHOLD = 8;
 
 export class MainMenuScene extends Phaser.Scene {
   private static readonly MENU_BACKGROUND_KEY = 'main_menu_background';
   private static readonly SETTINGS_CLOSE_ICON_KEY = 'main_menu_settings_close_icon';
+  private static readonly ICON_CONTENT_METRICS_CACHE = new Map<string, IconContentMetrics>();
 
   private theme!: MenuTheme;
   private levels: LevelDefinition[] = [];
@@ -313,6 +324,7 @@ export class MainMenuScene extends Phaser.Scene {
     this.refreshSettingsRows();
     this.layout(width, height);
     this.scale.on(Phaser.Scale.Events.RESIZE, this.handleResize, this);
+    this.events.on(Phaser.Scenes.Events.RESUME, this.handleResume, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.handleShutdown, this);
     this.syncMenuAmbienceState();
 
@@ -404,7 +416,11 @@ export class MainMenuScene extends Phaser.Scene {
       'secondary',
       () => {
         const selected = this.levels[this.selectedLevelIndex];
-        this.scene.start('LevelSelectScene', { levelId: selected?.id ?? DEFAULT_LEVEL_ID });
+        this.scene.launch('LevelSelectScene', {
+          levelId: selected?.id ?? DEFAULT_LEVEL_ID,
+          resumeMenuOnClose: true,
+        });
+        this.scene.pause();
       },
     );
     this.settingsButton = this.createMenuButton(
@@ -604,14 +620,6 @@ export class MainMenuScene extends Phaser.Scene {
     this.settingsCloseButtonBg.on('pointerover', () => applySettingsCloseHover(true));
     this.settingsCloseButtonBg.on('pointerout', () => applySettingsCloseHover(false));
     this.settingsCloseButtonBg.on('pointerdown', () => {
-      this.tweens.add({
-        targets: [this.settingsCloseButtonBg, this.settingsCloseButtonRing, this.settingsCloseButtonIcon],
-        scaleX: 0.94,
-        scaleY: 0.94,
-        duration: 70,
-        yoyo: true,
-        ease: 'Sine.easeInOut',
-      });
       this.toggleSettingsPanel(false);
     });
 
@@ -1051,6 +1059,7 @@ export class MainMenuScene extends Phaser.Scene {
 
   private handleShutdown(): void {
     this.scale.off(Phaser.Scale.Events.RESIZE, this.handleResize, this);
+    this.events.off(Phaser.Scenes.Events.RESUME, this.handleResume, this);
     this.input.off('wheel', this.handleLevelListWheel, this);
     this.input.off('pointerdown', this.handlePointerDown, this);
     this.input.off('pointermove', this.handlePointerMove, this);
@@ -1073,6 +1082,21 @@ export class MainMenuScene extends Phaser.Scene {
     ]);
     this.pendingMenuAmbienceLoadKey = undefined;
     this.stopMenuAmbience();
+  }
+
+  private handleResume(_sys: Phaser.Scenes.Systems, data?: MainMenuStartData): void {
+    if (data?.levelId) {
+      const requestedLevel = getLevelById(data.levelId);
+      const requestedIndex = requestedLevel
+        ? this.levels.findIndex(level => level.id === requestedLevel.id)
+        : -1;
+      if (requestedIndex >= 0 && !this.isLevelLocked(requestedIndex)) {
+        this.selectedLevelIndex = requestedIndex;
+      }
+    }
+
+    this.updateLevelTexts();
+    this.syncMenuAmbienceState();
   }
 
   private handleLevelRowPressed(levelIndex: number): void {
@@ -1465,6 +1489,144 @@ export class MainMenuScene extends Phaser.Scene {
     row.numberText.setVisible(visible);
     row.completionDot.setVisible(visible);
     row.completionMark.setVisible(visible && row.completed && !row.locked);
+  }
+
+  private fitIconToTarget(
+    icon: Phaser.GameObjects.Image,
+    centerX: number,
+    centerY: number,
+    targetIconSize: number,
+  ): void {
+    const frame = icon.frame;
+    const frameWidth = Math.max(1, Math.round(frame.realWidth || frame.width || 1));
+    const frameHeight = Math.max(1, Math.round(frame.realHeight || frame.height || 1));
+    const metrics = this.resolveIconContentMetrics(icon.texture.key, frame, frameWidth, frameHeight);
+    const fitScale = Math.min(
+      targetIconSize / metrics.contentWidth,
+      targetIconSize / metrics.contentHeight,
+    );
+    const displayWidth = Math.max(8, Math.round(metrics.frameWidth * fitScale));
+    const displayHeight = Math.max(8, Math.round(metrics.frameHeight * fitScale));
+    icon.setDisplaySize(displayWidth, displayHeight);
+
+    const scaleX = displayWidth / metrics.frameWidth;
+    const scaleY = displayHeight / metrics.frameHeight;
+    icon.setPosition(
+      centerX + metrics.centerOffsetX * scaleX,
+      centerY + metrics.centerOffsetY * scaleY,
+    );
+  }
+
+  private resolveIconContentMetrics(
+    textureKey: string,
+    frame: Phaser.Textures.Frame,
+    frameWidth: number,
+    frameHeight: number,
+  ): IconContentMetrics {
+    const texture = this.textures.get(textureKey);
+    const fallback: IconContentMetrics = {
+      frameWidth,
+      frameHeight,
+      contentWidth: frameWidth,
+      contentHeight: frameHeight,
+      centerOffsetX: 0,
+      centerOffsetY: 0,
+    };
+    if (!texture) {
+      return fallback;
+    }
+
+    const sourceImage = texture.getSourceImage() as
+      | HTMLImageElement
+      | HTMLCanvasElement
+      | ImageBitmap
+      | undefined;
+    const sourceId =
+      (sourceImage as { currentSrc?: string; src?: string } | undefined)?.currentSrc ??
+      (sourceImage as { src?: string } | undefined)?.src ??
+      `${frameWidth}x${frameHeight}`;
+    const cacheKey = `${textureKey}|${frame.name}|${sourceId}|${frameWidth}x${frameHeight}`;
+    const cached = MainMenuScene.ICON_CONTENT_METRICS_CACHE.get(cacheKey);
+    if (cached) {
+      return cached;
+    }
+
+    if (!sourceImage || typeof document === 'undefined') {
+      MainMenuScene.ICON_CONTENT_METRICS_CACHE.set(cacheKey, fallback);
+      return fallback;
+    }
+
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = frameWidth;
+      canvas.height = frameHeight;
+      const context = canvas.getContext('2d', { willReadFrequently: true });
+      if (!context) {
+        MainMenuScene.ICON_CONTENT_METRICS_CACHE.set(cacheKey, fallback);
+        return fallback;
+      }
+
+      const cutX = Math.max(0, Math.floor((frame as unknown as { cutX?: number }).cutX ?? 0));
+      const cutY = Math.max(0, Math.floor((frame as unknown as { cutY?: number }).cutY ?? 0));
+      context.clearRect(0, 0, frameWidth, frameHeight);
+      context.drawImage(
+        sourceImage,
+        cutX,
+        cutY,
+        frameWidth,
+        frameHeight,
+        0,
+        0,
+        frameWidth,
+        frameHeight,
+      );
+
+      const imageData = context.getImageData(0, 0, frameWidth, frameHeight).data;
+      let minX = frameWidth;
+      let minY = frameHeight;
+      let maxX = -1;
+      let maxY = -1;
+
+      for (let y = 0; y < frameHeight; y++) {
+        for (let x = 0; x < frameWidth; x++) {
+          const alpha = imageData[(y * frameWidth + x) * 4 + 3];
+          if (alpha <= SETTINGS_ICON_ALPHA_BOUNDS_THRESHOLD) {
+            continue;
+          }
+
+          if (x < minX) minX = x;
+          if (y < minY) minY = y;
+          if (x > maxX) maxX = x;
+          if (y > maxY) maxY = y;
+        }
+      }
+
+      if (maxX < minX || maxY < minY) {
+        MainMenuScene.ICON_CONTENT_METRICS_CACHE.set(cacheKey, fallback);
+        return fallback;
+      }
+
+      const contentWidth = Math.max(1, maxX - minX + 1);
+      const contentHeight = Math.max(1, maxY - minY + 1);
+      const contentCenterX = (minX + maxX + 1) / 2;
+      const contentCenterY = (minY + maxY + 1) / 2;
+      const frameCenterX = frameWidth / 2;
+      const frameCenterY = frameHeight / 2;
+
+      const metrics: IconContentMetrics = {
+        frameWidth,
+        frameHeight,
+        contentWidth,
+        contentHeight,
+        centerOffsetX: frameCenterX - contentCenterX,
+        centerOffsetY: frameCenterY - contentCenterY,
+      };
+      MainMenuScene.ICON_CONTENT_METRICS_CACHE.set(cacheKey, metrics);
+      return metrics;
+    } catch {
+      MainMenuScene.ICON_CONTENT_METRICS_CACHE.set(cacheKey, fallback);
+      return fallback;
+    }
   }
 
   private getUiScale(): number {
@@ -1906,13 +2068,12 @@ export class MainMenuScene extends Phaser.Scene {
     }
     this.settingsCloseButtonRing.setPosition(closeX, closeY);
     this.settingsCloseButtonRing.setRadius(closeRadius + Math.max(2, ui(3)));
-    this.settingsCloseButtonIcon.setPosition(closeX, closeY);
     const iconSize = Phaser.Math.Clamp(
-      Math.round(closeDiameter * 0.44),
-      ui(14),
-      ui(28),
+      Math.round(closeDiameter * 0.58),
+      ui(18),
+      ui(36),
     );
-    this.settingsCloseButtonIcon.setDisplaySize(iconSize, iconSize);
+    this.fitIconToTarget(this.settingsCloseButtonIcon, closeX, closeY, iconSize);
 
     const topContentInset = Phaser.Math.Clamp(
       Math.round(panelHeight * 0.22),

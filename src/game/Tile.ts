@@ -449,15 +449,15 @@ export class Tile implements ITileData {
     this.hintPulseTween = undefined;
     const icon = this.sprite;
     const signedDirection = direction >= 0 ? 1 : -1;
-    const swingAngle = 15 * signedDirection;
-    const pulseDuration = Phaser.Math.Clamp(Math.round(duration * 0.09), 48, 84);
+    const swingAngle = 8 * signedDirection;
+    const pulseDuration = Phaser.Math.Clamp(Math.round(duration * 0.08), 52, 94);
     icon.setAngle(swingAngle);
 
     this.hintPulseTween = this.scene.tweens.add({
       targets: icon,
       angle: -swingAngle,
       yoyo: true,
-      repeat: 2,
+      repeat: 1,
       duration: pulseDuration,
       ease: 'Sine.easeInOut',
       onComplete: () => {

@@ -1083,14 +1083,14 @@ export class GameScene extends Phaser.Scene {
   private playHintIconShake(): void {
     const icon = this.hintButton.icon;
     this.tweens.killTweensOf(icon);
-    icon.setAngle(-15);
+    icon.setAngle(-6);
     this.tweens.add({
       targets: icon,
-      angle: 15,
-      duration: 56,
+      angle: 6,
+      duration: 72,
       ease: 'Sine.easeInOut',
       yoyo: true,
-      repeat: 2,
+      repeat: 1,
       onComplete: () => {
         if (!icon.active) return;
         icon.setAngle(0);
@@ -1106,26 +1106,9 @@ export class GameScene extends Phaser.Scene {
     }
 
     this.hideStalemateOverlay();
-    this.playUndoIconSpin();
     this.playSfx(SFX_ASSETS.undoRewind);
     this.triggerHaptic('light');
     this.selectionManager.undoLastMove();
-  }
-
-  private playUndoIconSpin(): void {
-    const icon = this.undoButton.icon;
-    this.tweens.killTweensOf(icon);
-    icon.setAngle(0);
-    this.tweens.add({
-      targets: icon,
-      angle: -360,
-      duration: 260,
-      ease: 'Cubic.easeOut',
-      onComplete: () => {
-        if (!icon.active) return;
-        icon.setAngle(0);
-      },
-    });
   }
 
   private handleUndoApplied(): void {
@@ -1385,14 +1368,6 @@ export class GameScene extends Phaser.Scene {
     this.settingsCloseBg.on('pointerover', () => applySettingsCloseHover(true));
     this.settingsCloseBg.on('pointerout', () => applySettingsCloseHover(false));
     this.settingsCloseBg.on('pointerdown', () => {
-      this.tweens.add({
-        targets: [this.settingsCloseBg, this.settingsCloseRing, this.settingsCloseIcon],
-        scaleX: 0.94,
-        scaleY: 0.94,
-        duration: 70,
-        yoyo: true,
-        ease: 'Sine.easeInOut',
-      });
       this.toggleSettingsMenu(false);
     });
 
@@ -2505,9 +2480,8 @@ export class GameScene extends Phaser.Scene {
     }
     this.settingsCloseRing.setPosition(closeX, closeY);
     this.settingsCloseRing.setRadius(closeRadius + Math.max(2, ui(3)));
-    this.settingsCloseIcon.setPosition(closeX, closeY);
-    const closeIconSize = Phaser.Math.Clamp(Math.round(closeDiameter * 0.44), ui(14), ui(28));
-    this.settingsCloseIcon.setDisplaySize(closeIconSize, closeIconSize);
+    const closeIconSize = Phaser.Math.Clamp(Math.round(closeDiameter * 0.58), ui(18), ui(36));
+    this.fitHudIconToButton(this.settingsCloseIcon, closeX, closeY, closeIconSize);
 
     const sidePadding = Phaser.Math.Clamp(
       Math.round(panelWidth * 0.08),

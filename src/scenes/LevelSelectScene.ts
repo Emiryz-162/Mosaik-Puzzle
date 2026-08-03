@@ -11,6 +11,7 @@ import { assetUrl } from '../platform/assetUrl';
 
 type LevelSelectStartData = {
   levelId?: string;
+  resumeMenuOnClose?: boolean;
 };
 
 interface UiMetrics {
@@ -85,6 +86,7 @@ export class LevelSelectScene extends Phaser.Scene {
   private levelButtons: HTMLButtonElement[] = [];
   private playButton: HTMLButtonElement | null = null;
   private isTransitioning = false;
+  private resumeMenuOnClose = false;
 
   constructor() {
     super({ key: 'LevelSelectScene' });
@@ -102,6 +104,7 @@ export class LevelSelectScene extends Phaser.Scene {
   create(data?: LevelSelectStartData): void {
     this.cameras.main.roundPixels = false;
     this.isTransitioning = false;
+    this.resumeMenuOnClose = data?.resumeMenuOnClose === true;
     this.theme = buildLevelTheme();
     this.levels = listLevels();
     this.progressByLevelId = getAllLevelProgress();
@@ -330,11 +333,24 @@ export class LevelSelectScene extends Phaser.Scene {
     if (this.selectedLevelIndex + 1 > this.unlockedThroughLevel) {
       return;
     }
+    if (this.resumeMenuOnClose && this.scene.isPaused('MainMenuScene')) {
+      this.scene.stop('MainMenuScene');
+    }
     this.transitionTo('GameScene', { levelId: level.id });
   }
 
   private goBackToMenu(): void {
     const level = this.levels[this.selectedLevelIndex];
+    if (this.resumeMenuOnClose && this.scene.isPaused('MainMenuScene')) {
+      if (this.isTransitioning) {
+        return;
+      }
+      this.isTransitioning = true;
+      this.scene.resume('MainMenuScene', { levelId: level?.id ?? DEFAULT_LEVEL_ID });
+      this.scene.stop();
+      return;
+    }
+
     this.transitionTo('MainMenuScene', { levelId: level?.id ?? DEFAULT_LEVEL_ID });
   }
 
