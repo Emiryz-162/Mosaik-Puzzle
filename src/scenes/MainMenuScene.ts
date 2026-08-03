@@ -269,7 +269,7 @@ export class MainMenuScene extends Phaser.Scene {
       );
     }
     if (!this.textures.exists(MainMenuScene.SETTINGS_CLOSE_ICON_KEY)) {
-      this.load.image(MainMenuScene.SETTINGS_CLOSE_ICON_KEY, assetUrl('assets/icons/close.svg'));
+      this.load.svg(MainMenuScene.SETTINGS_CLOSE_ICON_KEY, assetUrl('assets/icons/close.svg'), { width: 512, height: 512 });
     }
   }
 
